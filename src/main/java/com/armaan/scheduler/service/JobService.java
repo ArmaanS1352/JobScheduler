@@ -228,7 +228,9 @@ move on to the finally block regardless and release the jobId while its still wo
         job.setJobStatus(JobStatus.RUNNING);
         job.setStartedAt(Instant.now());
         job.setAttempts(job.getAttempts() + 1);
-        jobRepository.save(job);
+        Job savedJob = jobRepository.save(job);
+        System.out.println("PRE SAVE JOB STATUS" + job.getJobStatus());
+        System.out.println("SAVED JOB STATUS" + savedJob.getJobStatus());
     }
 
     public void markCompleted (Job job) {
