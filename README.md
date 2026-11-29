@@ -1,6 +1,6 @@
 # Job Scheduler
 
-A full-stack job scheduling application built with **Java, Spring Boot, React, and TypeScript**. Create and monitor background jobs through a web dashboard, with support for asynchronous execution, automatic retries, execution timeouts, and job status tracking.
+A full-stack job scheduling application built with **Java, Spring Boot, React, and TypeScript**. Create, execute, and monitor background jobs through a web dashboard, with support for asynchronous execution, automatic retries, execution timeouts, and job status tracking.
 
 ## Tech Stack
 
@@ -22,9 +22,27 @@ A full-stack job scheduling application built with **Java, Spring Boot, React, a
 - Create and execute PRINT and HTTP_CALL jobs.
 - Execute jobs asynchronously using Java's ExecutorService.
 - Automatically retry failed jobs, with a configurable maximum number of attempts.
-- Handle execution timeouts and failures.
+- Handle execution timeouts and execution failures.
 - Track job statuses: PENDING, RUNNING, RETRYING, COMPLETED, FAILED, and CANCELLED.
 - Monitor job activity through a React dashboard.
+- View job details, execution attempts, scheduled times, and current statuses.
+
+## Project Structure
+
+```text
+JobScheduler/
+├── scheduler/                 # Spring Boot backend
+│   ├── src/
+│   ├── .mvn/
+│   ├── pom.xml
+│   └── mvnw
+│
+└── scheduler-ui/              # React frontend
+    ├── src/
+    ├── public/
+    ├── package.json
+    └── vite.config.ts
+```
 
 ## Prerequisites
 
@@ -32,39 +50,39 @@ Install the following before running the application:
 
 - [Java 21](https://www.oracle.com/java/technologies/downloads/)
 - [Node.js and npm](https://nodejs.org/)
-- [Maven](https://maven.apache.org/download.cgi) (unless using the Maven Wrapper included in the repository)
+
+Maven does not need to be installed separately because the repository includes the Maven Wrapper.
 
 ## Getting Started
 
 ### 1. Clone the repository
 
 ```bash
-git clone https://github.com/ArmaanS1352/scheduler.git
-cd scheduler
+git clone https://github.com/ArmaanS1352/JobScheduler.git
+cd JobScheduler
 ```
 
 ### 2. Start the backend
 
-Open a terminal in the `backend` directory:
+Open a terminal in the repository root and navigate to the backend:
 
 ```bash
-cd backend
-mvn spring-boot:run
+cd scheduler
 ```
 
-Alternatively, if the Maven Wrapper is included:
+Start the Spring Boot application using the Maven Wrapper.
 
-**Windows**
-```bash
+**Windows:**
+```powershell
 .\mvnw.cmd spring-boot:run
 ```
 
-**macOS / Linux**
+**macOS / Linux:**
 ```bash
 ./mvnw spring-boot:run
 ```
 
-The Spring Boot application will start at:
+The backend will start at:
 
 `http://localhost:8080`
 
@@ -72,10 +90,10 @@ The application uses an embedded H2 database, so no separate database installati
 
 ### 3. Start the frontend
 
-Open a second terminal in the `frontend` directory:
+Open a second terminal in the repository root and navigate to the frontend:
 
 ```bash
-cd frontend
+cd scheduler-ui
 npm install
 npm run dev
 ```
@@ -86,9 +104,11 @@ Vite will provide a local development URL, typically:
 
 Open that URL in your browser to access the dashboard.
 
+Both the backend and frontend must remain running while using the application.
+
 ## Testing
 
-Once both the backend and frontend are running, you can create jobs through the dashboard.
+Once both applications are running, you can create jobs through the dashboard.
 
 ### PRINT Job
 
@@ -103,7 +123,7 @@ Once both the backend and frontend are running, you can create jobs through the 
 2. Enter a complete URL, including the protocol.
 3. Click **Create Job**.
 
-For example:
+Example:
 
 ```text
 https://httpbin.org/get
@@ -111,15 +131,17 @@ https://httpbin.org/get
 
 The application will send an HTTP GET request to the specified URL.
 
-### Testing Failure and Retries
+### Testing Failure Handling and Retries
 
-To test failure handling, submit an HTTP_CALL job with an invalid URL, such as:
+To test failure handling, submit an HTTP_CALL job with an invalid URL:
 
 ```text
 not-a-valid-url
 ```
 
-The job should fail and enter the retry process until it reaches its maximum number of attempts.
+The job should fail and enter the retry process until it reaches its configured maximum number of attempts.
+
+You can monitor its status transitions through the dashboard.
 
 ## API Endpoints
 
@@ -133,13 +155,15 @@ The backend exposes the following REST endpoints:
 | PATCH | `/jobs/{id}/cancel` | Cancel a job |
 | GET | `/jobs/status/{status}` | Retrieve jobs by status |
 
+The backend API runs at `http://localhost:8080`.
+
 ## Building the Frontend
 
 To create a production build:
 
 ```bash
-cd frontend
+cd scheduler-ui
 npm run build
 ```
 
-The generated files will be placed in the `frontend/dist` directory.
+The generated production files will be placed in `scheduler-ui/dist/`.
