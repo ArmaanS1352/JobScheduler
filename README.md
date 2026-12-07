@@ -78,7 +78,7 @@ npm install
 npm run dev
 ```
 
-Open the Vite provided a local development URL, typically:
+Open the Vite provided local development URL, typically:
 
 `http://localhost:5173`
 
