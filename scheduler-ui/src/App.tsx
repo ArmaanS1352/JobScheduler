@@ -3,19 +3,50 @@ import './App.css'
 import type { Job } from './types/Job'
 import { getJobs, createJob } from './api/jobApi'
 import JobStatusBadge from './components/JobStatusBadge'
+import type { WebsiteMonitor } from './types/WebsiteMonitor'
+import { createMonitor, getAllMonitors } from './api/monitorApi'
+
+const jobConfig = {
+		PRINT: {
+			label: "Message",
+			heading: "Enter a message to print...",
+			placeholder: "Enter a message to print"
+		},
+		HTTP_CALL: {
+			label: "URL",
+			heading: "Enter a URL...",
+			placeholder: "https://example.com"
+		},
+		WEBSITE_MONITOR: {
+			label: "URL",
+			heading: "Configure a website monitor",
+			placeholder: "https://example.com"
+		},
+	}
 
 function App() {
 	const [jobs, setJobs] = useState<Job[]>([])
 	const [jobType, setJobType] = useState("PRINT")
 	const [payload, setPayload] = useState("")
-	const inputEmpty = payload.trim().length === 0
+
+	const [monitors, setMonitors] = useState<WebsiteMonitor[]>([])
+	const [monitorInterval, setMonitorInterval] = useState("")
+
+	const currConfig = jobConfig[jobType as keyof typeof jobConfig]
+	const inputEmpty = payload.trim().length === 0 || (jobType === "WEBSITE_MONITOR" && monitorInterval.trim() === "")
+
 	const totalJobs = jobs.length
 	const runningJobs = jobs.filter( job => job.jobStatus === "RUNNING" ).length
 	const failedJobs = jobs.filter( job => job.jobStatus === "FAILED" ).length
 
 	useEffect(() => {
 		loadJobs()
-		const interval = setInterval(loadJobs, 500)
+		loadMonitors()
+		const interval = setInterval( () => {
+			loadJobs()
+			loadMonitors()
+		}, 500)
+
 		return () => clearInterval(interval)
 	}, [])
 
@@ -28,11 +59,28 @@ function App() {
 		}
 	}
 
+	async function loadMonitors() {
+		try {
+			const data = await getAllMonitors()
+			setMonitors(data)
+		} catch(error) {
+			console.error(error)
+		}
+	}
+
 	async function createJobHandler () {
 		try {
-			await createJob(jobType, payload)
+			if (jobType === "WEBSITE_MONITOR") {
+				await createMonitor(payload, Number(monitorInterval))
+				loadMonitors()
+			}
+			else {
+				await createJob(jobType, payload)
+				loadJobs()
+			}
+			setMonitorInterval("")
 			setPayload("")
-			loadJobs()
+			
 		} catch (error) {
 			console.error(error)
 		}
@@ -40,15 +88,6 @@ function App() {
 
 
 	
-
-
-
-
-
-
-
-
-
 
 	return (
 		<div className='dashboard'>
@@ -90,24 +129,43 @@ function App() {
 						>
 							<option value="PRINT">PRINT</option>
 							<option value="HTTP_CALL">HTTP_CALL</option>
+							<option value="WEBSITE_MONITOR">WEBSITE_MONITOR</option>
 						</select>
 					</div>
 
 					<div className='form-group'>
 						<label htmlFor="payload">
-							{jobType === "PRINT" ? "Message" : "URL"}
+							{currConfig.label}
 						</label>
 
 						<h2 className='sub-label'>
-							{jobType === "PRINT" ? "Enter a message to print..." : "Enter a URL..."}
+							{currConfig.heading}
 						</h2>
 
 						<input
 							id='payload'
 							value={payload}
 							onChange={ (e) => setPayload(e.target.value) }
-							placeholder={ jobType === "PRINT" ? "Enter a message to print" : "https://example.com"}
+							onKeyDown={(event) => {
+                            	if (event.key === "Enter")
+									createJobHandler()
+							}}
+							placeholder={currConfig.placeholder}
 						/>
+
+						{jobType === "WEBSITE_MONITOR" && (
+							<input
+								id='monitorInterval'
+								//min='1'
+								value={monitorInterval}
+								onChange={ (e) => setMonitorInterval(e.target.value) }
+								onKeyDown={(event) => {
+                            	if (event.key === "Enter")
+									1 + 1
+								}}
+								placeholder='Enter the interval in minutes you want the site polled'
+							/>
+						)}
 					</div>
 
 					<button className='create-button' onClick={createJobHandler} disabled={inputEmpty}>
@@ -163,6 +221,36 @@ function App() {
 					</tbody>
 				</table>
 
+			</section>
+
+
+			<section className='monitors-card'>
+				<div className='section-header'>
+					<h2>Website Monitors</h2>
+					<p>Monitor website availability and content changes.</p>
+				</div>
+
+				<div className='section-subheader'>
+					<h3>Showing all monitors</h3>
+					<h3>Refreshes automatically</h3>
+				</div>
+
+				<table className='monitors-table'>
+					<tbody>
+						{monitors.map( (monitor) => (
+							<tr key={monitor.uuid}>
+								<td>
+									<div className='monitor-url'>{monitor.url}</div>
+									<div className='monitor-interval'>Every {monitor.intervalMinutes} minutes</div>
+								</td>
+
+								<td>
+									{monitor.enabled ? "Enabled" : "Disabled"}
+								</td>
+							</tr>
+						))}
+					</tbody>
+				</table>
 			</section>
 
 

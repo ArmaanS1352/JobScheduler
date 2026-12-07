@@ -1,7 +1,10 @@
 package com.armaan.scheduler.service;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.time.Instant;
 import java.util.EnumMap;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -16,20 +19,30 @@ import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicReference;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatusCode;
+import org.springframework.http.ResponseEntity;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Service;
+import org.springframework.web.client.DefaultResponseErrorHandler;
+import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestTemplate;
 
 import com.armaan.scheduler.model.Job;
 import com.armaan.scheduler.model.JobStatus;
 import com.armaan.scheduler.model.JobType;
+import com.armaan.scheduler.model.MonitorCheck;
+import com.armaan.scheduler.model.WebsiteMonitor;
 import com.armaan.scheduler.repository.JobRepository;
+import com.armaan.scheduler.repository.MonitorCheckRepository;
+import com.armaan.scheduler.repository.WebsiteMonitorRepository;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 @Service
 public class JobService {
     private final JobRepository jobRepository;
+    private final MonitorCheckRepository monitorCheckRepository;
+    private final WebsiteMonitorRepository websiteMonitorRepository;
     private final ObjectMapper objectMapper = new ObjectMapper(); //JSON parsing to handle http calls
     private final Map<JobType, ThrowingConsumer<Job>> registry = new EnumMap<>(JobType.class); //maps a throwingconsumer of type job to each entry in the JobType enum
     private final ExecutorService executor = Executors.newCachedThreadPool(); //runs jobs on a timeout thread
@@ -42,8 +55,10 @@ public class JobService {
     }
     
     @Autowired
-    public JobService (JobRepository jobRepository) {
+    public JobService (JobRepository jobRepository, MonitorCheckRepository monitorCheckRepository, WebsiteMonitorRepository websiteMonitorRepository) {
         this.jobRepository = jobRepository;
+        this.monitorCheckRepository = monitorCheckRepository;
+        this.websiteMonitorRepository = websiteMonitorRepository;
         registerDefaultHandlers();
     }
 
@@ -105,7 +120,7 @@ move on to the finally block regardless and release the jobId while its still wo
             workerSubmitted = true;
 
             try {
-                f.get(5, TimeUnit.SECONDS);
+                f.get(10, TimeUnit.SECONDS);
                 markCompleted(job);
             } 
             catch (TimeoutException e) {
@@ -146,6 +161,7 @@ move on to the finally block regardless and release the jobId while its still wo
     public void registerDefaultHandlers() {
         registry.put(JobType.PRINT, this::handlePrint);
         registry.put(JobType.HTTP_CALL, this::handleHttpCall);
+        registry.put(JobType.WEBSITE_MONITOR, this::handleWebsiteMonitor);
     }
 
     private void handlePrint (Job job) {
@@ -160,7 +176,7 @@ move on to the finally block regardless and release the jobId while its still wo
         //simple client for http requests
         SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
         factory.setConnectTimeout(5000);
-        factory.setReadTimeout(20000);
+        factory.setReadTimeout(10000);
         RestTemplate rt = new RestTemplate(factory);
 
         if ("POST".equalsIgnoreCase(method)) {
@@ -169,6 +185,73 @@ move on to the finally block regardless and release the jobId while its still wo
         } else {
             rt.getForEntity(url, String.class);
         }
+    }
+
+    private void handleWebsiteMonitor (Job job) throws Exception{
+        //validate url, disable 4xx/5xx http codes throwing exceptions 
+        WebsiteMonitor websiteMonitor = job.getMonitor();
+        if (websiteMonitor == null)
+            throw new Exception("no monitor");
+        
+        String url = websiteMonitor.getURL();
+
+        SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
+        factory.setConnectTimeout(5000);
+        factory.setReadTimeout(10000);
+        RestTemplate rt = new RestTemplate(factory);
+        rt.setErrorHandler(new DefaultResponseErrorHandler() {
+            @Override 
+            protected boolean hasError (HttpStatusCode statusCode) {
+                return false;
+            }
+        });
+
+        //make http request, measure time
+        long start = System.nanoTime(), elapsedMs = 0;
+        ResponseEntity<String> response = null;
+        String errorMessage = null;
+        try {
+            response = rt.getForEntity(url, String.class);
+        } catch (ResourceAccessException e) { 
+            errorMessage = e.getMessage(); 
+        } finally {
+            elapsedMs = (System.nanoTime() - start) / 1000000;
+            websiteMonitor.setLastCheckedAt(Instant.now());
+        }
+
+
+        //parse out http response, use javas messagedigest to hash body into bytes, then convert to hex (storable in string)
+        Integer status = null; boolean available = false; String body = null;
+        if (response != null) {
+            status = response.getStatusCode().value();
+            available = (status / 100) == 2;
+            body = response.getBody();
+        }
+
+        String hash = null;
+        if (body != null && available) {
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            byte[] hashBytes = digest.digest(body.getBytes(StandardCharsets.UTF_8));
+            hash = HexFormat.of().formatHex(hashBytes);
+        }
+
+        //update webmon record if there were any changes to site (besides errors)
+        boolean contentChanged = false;
+        if (hash != null) {
+            String previousHash = websiteMonitor.getLastContentHash();
+            websiteMonitor.setLastContentHash(hash);
+            contentChanged = previousHash != null && !previousHash.equals(hash);
+            websiteMonitorRepository.save(websiteMonitor);
+        }
+        
+        //create monitorcheck record to identify this particular event of checking the website, associate with the webmon that caused it and save
+        MonitorCheck check = new MonitorCheck(websiteMonitor, job);
+        check.setAvailable(available);
+        check.setContentChanged(contentChanged);
+        check.setResponseTimeMs(elapsedMs);
+        check.setHttpStatusCode(status);
+        check.setErrorMessage(errorMessage);
+        monitorCheckRepository.save(check);
     }
 
     private interface ThrowingConsumer<T> {

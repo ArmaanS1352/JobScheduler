@@ -9,6 +9,8 @@ import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 
 
@@ -18,7 +20,7 @@ public class Job {
     @Id
     @GeneratedValue
     private UUID id;
-    private String name;
+    //private String name;
 
     @Column(columnDefinition="TEXT")
     private String payload;
@@ -37,8 +39,12 @@ public class Job {
     private int attempts;
     private int maxAttempts;
 
+    @ManyToOne 
+    @JoinColumn (name="website_monitor_id", nullable=true)
+    private WebsiteMonitor monitor;
+
     public Job () {
-        name = "";
+       //name = "";
         payload = "";
         scheduledTime = Instant.now();
         status = JobStatus.PENDING;
@@ -46,8 +52,8 @@ public class Job {
         maxAttempts = 3;
     }
 
-    public Job (String name, String payload, Instant scheduledTime, JobStatus status) {
-        this.name = name;
+    public Job (/*String name,*/ String payload, Instant scheduledTime, JobStatus status) {
+        //this.name = name;
         this.payload = payload;
         this.scheduledTime = scheduledTime;
         this.status = status;
@@ -57,8 +63,8 @@ public class Job {
 
     public UUID getUuid() {return id;}
 
-    public String getName() {return name; }
-    public void setName (String name) {this.name = name; }
+    //public String getName() {return name; }
+    //public void setName (String name) {this.name = name; }
 
     public String getPayload() {return payload;}
     public void setPayload (String payload) {this.payload = payload; }
@@ -81,9 +87,12 @@ public class Job {
     public Instant getStartedAt() {return startedAt;}
     public void setStartedAt (Instant startedAt) {this.startedAt = startedAt;}
 
-    public Instant getCompltetedAt() {return completedAt;}
+    public Instant getCompletedAt() {return completedAt;}
     public void setCompletedAt (Instant completedAt) {this.completedAt = completedAt;}
 
     public JobType getJobType() {return jobType;}
     public void setJobType(JobType jobType) {this.jobType = jobType;}
+
+    public void setMonitor (WebsiteMonitor monitor) {this.monitor = monitor;}
+    public WebsiteMonitor getMonitor () {return monitor;}
 }
