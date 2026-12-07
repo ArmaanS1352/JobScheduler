@@ -38,6 +38,11 @@ import com.armaan.scheduler.repository.WebsiteMonitorRepository;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
+
+
+
+
+
 @Service
 public class JobService {
     private final JobRepository jobRepository;
@@ -86,9 +91,7 @@ move on to the finally block regardless and release the jobId while its still wo
             markFailed(job, "No handler for job of type: " + job.getJobType());
             return;
         }
-        System.out.println("ATTEMPTING TO CLAIM: " + job.getUuid());
         if (!activeJobs.add(job.getUuid())) {
-            System.out.println("JOB ALREADY ACTIVE: " + job.getUuid());
             return;
         }
         
@@ -105,12 +108,10 @@ move on to the finally block regardless and release the jobId while its still wo
                     return;
 
                 try {
-                    System.out.println("WORKER STARTED: " + job.getUuid());
                     handler.accept(job);
                 } catch (Exception e) {
                     throw new RuntimeException(e);
                 } finally {
-                    System.out.println("WORKER FINISHED: " + job.getUuid());
                     workerState.set(WorkerState.FINISHED);
                     activeJobs.remove(job.getUuid());
                 }
@@ -132,7 +133,6 @@ move on to the finally block regardless and release the jobId while its still wo
                 handleFailed(job, "Execution timed out.");
             } 
             catch (ExecutionException e) {
-                System.out.println("JOB EXEC FAILED " + e.getCause());
                 handleFailed(job, e.getCause() != null ? e.getCause().getMessage() : e.getMessage());
             } 
             catch (InterruptedException e) {
@@ -312,8 +312,6 @@ move on to the finally block regardless and release the jobId while its still wo
         job.setStartedAt(Instant.now());
         job.setAttempts(job.getAttempts() + 1);
         Job savedJob = jobRepository.save(job);
-        System.out.println("PRE SAVE JOB STATUS" + job.getJobStatus());
-        System.out.println("SAVED JOB STATUS" + savedJob.getJobStatus());
     }
 
     public void markCompleted (Job job) {
@@ -331,7 +329,6 @@ move on to the finally block regardless and release the jobId while its still wo
     }
 
     public void handleFailed (Job job, String error) {
-        System.out.println("HANDLING FAILURE" + error);
         if (job.getAttempts() < job.getMaxAttempts())
             markRetrying(job, error);
         else
@@ -339,7 +336,6 @@ move on to the finally block regardless and release the jobId while its still wo
     }
 
     public void markRetrying(Job job, String error) {
-        System.out.println("JOB RETRYING " + job.getAttempts());
         long delaySeconds = 3;
         job.setScheduledTime(Instant.now().plusSeconds(delaySeconds));
         job.setJobStatus(JobStatus.RETRYING);
