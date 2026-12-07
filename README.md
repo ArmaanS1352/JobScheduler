@@ -1,6 +1,6 @@
 # Job Scheduler
 
-A full-stack job scheduling application built with **Java, Spring Boot, React, and TypeScript**. Create, execute, and monitor background jobs through a web dashboard, with support for asynchronous execution, automatic retries, execution timeouts, and job status tracking.
+A full-stack job scheduling application built with **Java, Spring Boot, React, and TypeScript**. Create, execute, and monitor background jobs through a web dashboard, with support for asynchronous execution, automatic retries, execution timeouts, job status tracking, and automated website monitoring.
 
 ## Tech Stack
 
@@ -20,29 +20,16 @@ A full-stack job scheduling application built with **Java, Spring Boot, React, a
 ## Features
 
 - Create and execute PRINT and HTTP_CALL jobs.
-- Execute jobs asynchronously using Java's ExecutorService.
 - Automatically retry failed jobs, with a configurable maximum number of attempts.
-- Handle execution timeouts and execution failures.
 - Track job statuses: PENDING, RUNNING, RETRYING, COMPLETED, FAILED, and CANCELLED.
-- Monitor job activity through a React dashboard.
-- View job details, execution attempts, scheduled times, and current statuses.
+- Schedule jobs for execution using a background scheduler.
+- Create website monitors with configurable check intervals.
+- Automatically execute periodic HTTP checks for enabled website monitors.
+- Track website availability, HTTP status codes, and response times.
+- Detect website content changes using SHA-256 content hashing.
+- Monitor job activity and website monitors through a React dashboard.
+- Automatically refresh dashboard data to display current jobs and monitors.
 
-## Project Structure
-
-```text
-JobScheduler/
-├── scheduler/                 # Spring Boot backend
-│   ├── src/
-│   ├── .mvn/
-│   ├── pom.xml
-│   └── mvnw
-│
-└── scheduler-ui/              # React frontend
-    ├── src/
-    ├── public/
-    ├── package.json
-    └── vite.config.ts
-```
 
 ## Prerequisites
 
@@ -64,13 +51,11 @@ cd JobScheduler
 
 ### 2. Start the backend
 
-Open a terminal in the repository root and navigate to the backend:
+Open a terminal in the repository root and navigate to the backend then start the Spring App:
 
 ```bash
 cd scheduler
 ```
-
-Start the Spring Boot application using the Maven Wrapper.
 
 **Windows:**
 ```powershell
@@ -82,11 +67,6 @@ Start the Spring Boot application using the Maven Wrapper.
 ./mvnw spring-boot:run
 ```
 
-The backend will start at:
-
-`http://localhost:8080`
-
-The application uses an embedded H2 database, so no separate database installation or configuration is required.
 
 ### 3. Start the frontend
 
@@ -98,17 +78,14 @@ npm install
 npm run dev
 ```
 
-Vite will provide a local development URL, typically:
+Open the Vite provided a local development URL, typically:
 
 `http://localhost:5173`
 
-Open that URL in your browser to access the dashboard.
-
-Both the backend and frontend must remain running while using the application.
 
 ## Testing
 
-Once both applications are running, you can create jobs through the dashboard.
+Once both applications are running, you can create jobs and website monitors through the dashboard.
 
 ### PRINT Job
 
@@ -131,9 +108,29 @@ https://httpbin.org/get
 
 The application will send an HTTP GET request to the specified URL.
 
+### WEBSITE_MONITOR
+
+1. Select `WEBSITE_MONITOR` as the job type.
+2. Enter the URL of the website you want to monitor.
+3. Enter a check interval in minutes.
+4. Click **Create Monitor**.
+
+Example:
+
+```text
+URL: https://google.com
+Interval: 5
+```
+
+The monitor will be created and enabled by default. The background scheduler periodically checks for monitors that are due for execution and creates a WEBSITE_MONITOR job for each check.
+
+Monitoring results are stored as individual MonitorCheck records. These include availability, HTTP status code, response time, and whether the website's content has changed since the previous successful check.
+
+Each monitoring execution also appears in the All Jobs section of the dashboard.
+
 ### Testing Failure Handling and Retries
 
-To test failure handling, submit an HTTP_CALL job with an invalid URL:
+To test job failure handling, submit an HTTP_CALL job with an invalid URL:
 
 ```text
 not-a-valid-url
@@ -147,6 +144,8 @@ You can monitor its status transitions through the dashboard.
 
 The backend exposes the following REST endpoints:
 
+### Jobs
+
 | Method | Endpoint | Description |
 |---|---|---|
 | POST | `/jobs` | Create a job |
@@ -154,6 +153,16 @@ The backend exposes the following REST endpoints:
 | GET | `/jobs/{id}` | Retrieve a job by ID |
 | PATCH | `/jobs/{id}/cancel` | Cancel a job |
 | GET | `/jobs/status/{status}` | Retrieve jobs by status |
+
+### Website Monitors
+
+| Method | Endpoint | Description |
+|---|---|---|
+| POST | `/website_monitors?url={url}&intervalMinutes={minutes}` | Create a website monitor |
+| GET | `/website_monitors` | Retrieve all website monitors |
+| GET | `/website_monitors/{id}` | Retrieve a monitor by ID |
+| PATCH | `/website_monitors/{id}/toggle` | Enable or disable a monitor |
+| GET | `/website_monitors/{id}/checks` | Retrieve a monitor's check history |
 
 The backend API runs at `http://localhost:8080`.
 
