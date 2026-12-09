@@ -4,7 +4,7 @@ import type { Job } from './types/Job'
 import { getJobs, createJob } from './api/jobApi'
 import JobStatusBadge from './components/JobStatusBadge'
 import type { WebsiteMonitor } from './types/WebsiteMonitor'
-import { createMonitor, getAllMonitors } from './api/monitorApi'
+import { createMonitor, getAllMonitors, toggleMonitor } from './api/monitorApi'
 
 const jobConfig = {
 		PRINT: {
@@ -50,19 +50,23 @@ function App() {
 		return () => clearInterval(interval)
 	}, [])
 
+	//createMonitor("https://www.worldometers.info/world-population/", 30)
+
 	async function loadJobs() {
 		try {
 			const data = await getJobs()
-			setJobs(data)
+			setJobs(data.sort((a, b) => 
+				new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()))
 		} catch (error) {
 			console.error(error)
 		}
 	}
-
+	
 	async function loadMonitors() {
 		try {
 			const data = await getAllMonitors()
-			setMonitors(data)
+			setMonitors(data.sort((a, b) => 
+				new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()))
 		} catch(error) {
 			console.error(error)
 		}
@@ -81,6 +85,17 @@ function App() {
 			setMonitorInterval("")
 			setPayload("")
 			
+		} catch (error) {
+			console.error(error)
+		}
+	}
+
+	async function toggleMonitorHandler(id: string) {
+		try {
+			 const updated = await toggleMonitor(id)
+			 setMonitors(monitors.map(monitor =>
+				monitor.uuid === id ? updated : monitor
+			 ))
 		} catch (error) {
 			console.error(error)
 		}
@@ -114,7 +129,7 @@ function App() {
 			
 			<section className='create-job-card'>
 				<div className='section-header'>
-					<h2>Create a Job</h2>
+					<h2>{jobType === "WEBSITE_MONITOR" ? "Create a Website Monitor" : "Create a Job"}</h2>
 					<p>Configure and submit a new scheduled task.</p>
 				</div>
 
@@ -163,13 +178,13 @@ function App() {
                             	if (event.key === "Enter")
 									1 + 1
 								}}
-								placeholder='Enter the interval in minutes you want the site polled'
+								placeholder='Enter the interval in seconds you want the site polled'
 							/>
 						)}
 					</div>
 
 					<button className='create-button' onClick={createJobHandler} disabled={inputEmpty}>
-						Create Job
+						{jobType === "WEBSITE_MONITOR" ? "Create Monitor" : "Create Job"}
 					</button>
 				</div>
 			</section>
@@ -212,7 +227,7 @@ function App() {
 									<div className='job-type'>{job.jobType}</div>
 									<div className='job-id'>{job.uuid.substring(0, 8)}</div>
 								</td>
-
+								
 								<td className='job-status-cell'>
 									<JobStatusBadge status={job.jobStatus}/>
 								</td>
@@ -227,7 +242,6 @@ function App() {
 			<section className='monitors-card'>
 				<div className='section-header'>
 					<h2>Website Monitors</h2>
-					<p>Monitor website availability and content changes.</p>
 				</div>
 
 				<div className='section-subheader'>
@@ -241,19 +255,36 @@ function App() {
 							<tr key={monitor.uuid}>
 								<td>
 									<div className='monitor-url'>{monitor.url}</div>
-									<div className='monitor-interval'>Every {monitor.intervalMinutes} minutes</div>
+									<div className='monitor-interval'>Every {monitor.interval} seconds</div>
 								</td>
-
 								<td>
+									{<JobStatusBadge status={
+										!monitor.latestCheck 
+											? "WAITING" 
+											: monitor.latestCheck.available ? "AVAILABLE" : "UNAVAILABLE"}/>}
+								</td>
+								<td>
+									{monitor.latestCheck ? monitor.latestCheck.responseTimeMs + "ms" : "-"}
+								</td>
+								{/*<td>
 									{monitor.enabled ? "Enabled" : "Disabled"}
+								</td>*/}
+								<td>
+									{monitor.lastCheckedAt ? new Date(monitor.lastCheckedAt).toLocaleString() : "Never checked"}
+								</td>
+								<td>
+									{<JobStatusBadge status={monitor.latestCheck?.contentChanged ? "CHANGED" : "UNCHANGED" }/>}
+								</td>
+								<td className='enabled-button'>
+									<button onClick={() => toggleMonitorHandler(monitor.uuid)}>
+										{monitor.enabled ? "Disable" : "Enable"}
+									</button>
 								</td>
 							</tr>
 						))}
 					</tbody>
 				</table>
 			</section>
-
-
 		</div>
 	)
 }

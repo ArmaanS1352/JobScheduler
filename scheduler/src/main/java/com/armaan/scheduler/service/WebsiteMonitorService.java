@@ -12,8 +12,6 @@ import com.armaan.scheduler.repository.WebsiteMonitorRepository;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.net.URI;
-import java.net.URISyntaxException;
-import java.net.URL;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -30,8 +28,8 @@ public class WebsiteMonitorService {
         this.monitorCheckRepository = monitorCheckRepository;
     }
 
-    public void createMonitor (String url, int intervalMinutes) {
-        if (intervalMinutes <= 0 || intervalMinutes >= 10000) {
+    public void createMonitor (String url, int interval) {
+        if (interval <= 0 || interval >= 10000) {
             return;
         }
 
@@ -50,7 +48,7 @@ public class WebsiteMonitorService {
         }
 
 
-        WebsiteMonitor websiteMonitor = new WebsiteMonitor(url, intervalMinutes);
+        WebsiteMonitor websiteMonitor = new WebsiteMonitor(url, interval);
         monitorRepository.save(websiteMonitor);
     }
 
@@ -90,7 +88,7 @@ public class WebsiteMonitorService {
         job.setMonitor(mon);
         jobService.createJob(job);
 
-        mon.setNextCheckAt(Instant.now().plusSeconds(mon.getIntervalMinutes() * 60));
+        mon.setNextCheckAt(Instant.now().plusSeconds(mon.getinterval()));
         save(mon);
     }
 }

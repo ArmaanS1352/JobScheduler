@@ -4,9 +4,12 @@ import java.time.Instant;
 import java.util.UUID;
 
 import io.micrometer.common.lang.Nullable;
+import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.OneToOne;
 import jakarta.persistence.Table;
 
 @Entity 
@@ -17,7 +20,9 @@ public class WebsiteMonitor {
     private UUID id;
 
     private String url;
-    private int intervalMinutes;
+
+    @Column (name = "monitor_interval")
+    private int interval;
     private boolean enabled;
 
     @Nullable 
@@ -29,18 +34,26 @@ public class WebsiteMonitor {
     @Nullable 
     private Instant nextCheckAt;
 
+    private Instant createdAt;
+
+    @OneToOne 
+    @JoinColumn (name = "latest_check_id", nullable = true)
+    private MonitorCheck latestCheck;
+
     public WebsiteMonitor() {
         url = "";
-        intervalMinutes = 0;
+        interval = 0;
         enabled = true;
+        createdAt = Instant.now();
     }
 
-    public WebsiteMonitor(String url, int intervalMinutes) {
+    public WebsiteMonitor(String url, int interval) {
         this.url = url;
-        this.intervalMinutes = intervalMinutes;
+        this.interval = interval;
         enabled = true;
         nextCheckAt = Instant.now();
         lastCheckedAt = null;
+        createdAt = Instant.now();
     }
 
 
@@ -50,8 +63,8 @@ public class WebsiteMonitor {
     public void setURL (String url) {this.url = url;}
     public String getURL () { return url;}
 
-    public void setIntervalMinutes (int intervalMinutes) {this.intervalMinutes = intervalMinutes;}
-    public int getIntervalMinutes () {return intervalMinutes;}
+    public void setinterval (int interval) {this.interval = interval;}
+    public int getinterval () {return interval;}
     
     public void setEnabled(boolean enabled) {this.enabled = enabled;}
     public boolean isEnabled(){ return enabled;}
@@ -64,4 +77,9 @@ public class WebsiteMonitor {
 
     public void setNextCheckAt (Instant nextCheckAt) {this.nextCheckAt = nextCheckAt;}
     public Instant getNextCheckAt () {return nextCheckAt;}
+
+    public void setLatestCheck (MonitorCheck latestCheck) {this.latestCheck = latestCheck;}
+    public MonitorCheck getLatestCheck () {return latestCheck;}
+
+    public Instant getCreatedAt() {return createdAt;}
 }

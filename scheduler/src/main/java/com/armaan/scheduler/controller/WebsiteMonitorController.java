@@ -12,12 +12,10 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-import com.armaan.scheduler.model.Job;
 import com.armaan.scheduler.model.MonitorCheck;
 import com.armaan.scheduler.model.WebsiteMonitor;
 import com.armaan.scheduler.service.WebsiteMonitorService;
 import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
 
 
 @CrossOrigin (origins = "http://localhost:5173")
@@ -32,8 +30,8 @@ public class WebsiteMonitorController {
     }
 
     @PostMapping
-    public void createMonitor(@RequestParam String url, @RequestParam int intervalMinutes) {
-        websiteMonitorService.createMonitor(url, intervalMinutes);
+    public void createMonitor(@RequestParam String url, @RequestParam int interval) {
+        websiteMonitorService.createMonitor(url, interval);
     }
 
     @GetMapping 

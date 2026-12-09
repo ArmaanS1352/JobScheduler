@@ -14,7 +14,12 @@ function JobStatusBadge ( {status}: JobStatusBadgeProps) {
         RETRYING: "status-retrying",
         COMPLETED: "status-completed",
         FAILED: "status-failed",
-        CANCELLED: "status-cancelled"
+        CANCELLED: "status-cancelled",
+        CHANGED: "status-changed",
+        UNCHANGED: "status-unchanged",
+        WAITING: "status-waiting",
+        UNAVAILABLE: "status-unavailable",
+        AVAILABLE: "status-available"
     }
 
 

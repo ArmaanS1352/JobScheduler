@@ -3,6 +3,8 @@ package com.armaan.scheduler.model;
 import java.time.Instant;
 import java.util.UUID;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
+
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -30,6 +32,7 @@ public class Job {
     private Instant scheduledTime;
     private Instant startedAt;
     private Instant completedAt;
+    private Instant createdAt;
 
     @Enumerated(EnumType.STRING)
     private JobStatus status;
@@ -41,6 +44,7 @@ public class Job {
 
     @ManyToOne 
     @JoinColumn (name="website_monitor_id", nullable=true)
+    @JsonIgnore 
     private WebsiteMonitor monitor;
 
     public Job () {
@@ -50,6 +54,7 @@ public class Job {
         status = JobStatus.PENDING;
         attempts = 0;
         maxAttempts = 3;
+        createdAt = Instant.now();
     }
 
     public Job (/*String name,*/ String payload, Instant scheduledTime, JobStatus status) {
@@ -59,6 +64,7 @@ public class Job {
         this.status = status;
         this.attempts = 0;
         this.maxAttempts = 3;
+        createdAt = Instant.now();
     }
 
     public UUID getUuid() {return id;}
@@ -95,4 +101,6 @@ public class Job {
 
     public void setMonitor (WebsiteMonitor monitor) {this.monitor = monitor;}
     public WebsiteMonitor getMonitor () {return monitor;}
+
+    public Instant getCreatedAt() {return createdAt;}
 }

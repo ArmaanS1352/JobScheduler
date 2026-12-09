@@ -14,6 +14,11 @@ export interface Job {
         | "FAILED" 
         | "RETRYING"
         | "CANCELLED"
+        | "CHANGED"
+        | "UNCHANGED"
+        | "WAITING"
+        | "UNAVAILABLE"
+        | "AVAILABLE"
     
     attempts: number
     maxAttempts: number
@@ -21,4 +26,5 @@ export interface Job {
     scheduledTime: string
     startedAt: string | null
     completedAt: string | null
+    createdAt: string 
 }

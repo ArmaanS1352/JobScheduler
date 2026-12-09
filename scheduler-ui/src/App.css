@@ -225,6 +225,31 @@
   background-color: #6b7280;
 }
 
+.status-waiting {
+  color: #e5e7eb;
+  background-color: #374151;
+}
+
+.status-available {
+  color: #2fe26e;
+  background-color: #082e17;
+}
+
+.status-unavailable {
+  color: #ef4444;
+  background-color: #4f0d0d;
+}
+
+.status-changed {
+  color: #e0bd31;
+  background-color: #422f08;
+}
+
+.status-unchanged {
+  color: #a3a3a3;
+  background-color: #262626;
+}
+
 
 
 
@@ -249,11 +274,14 @@ body {
 .dashboard {
   width: 75%;
   max-width: 1000px;
+  height: calc(100vh - 24px);
   margin: 12px auto;
   padding: 12px;
   border: 1px solid #262626;
   border-radius: 16px;
   text-align: left;
+  display: flex;
+  flex-direction: column;
 }
 
 .dashboard-header {
@@ -400,13 +428,16 @@ body {
 }
 
 
-
+.jobs-card, .monitors-card {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
 
 
 
 .jobs-card {
   width: 100%;
-  min-height: 400px;
   margin-bottom: 12px;
   padding: 12px;
   border: 1px solid #262626;
@@ -442,4 +473,88 @@ body {
 .job-id {
   font-size: 13px;
   color: #a3a3a3;
+}
+
+
+
+
+
+
+
+
+
+
+.monitors-card {
+  width: 100%;
+  margin-bottom: 12px;
+  padding: 12px;
+  border: 1px solid #262626;
+  border-radius: 14px;
+  background-color: #000;
+  color: #e5e5e5;
+}
+
+.monitors-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.enabled-button {
+  text-align: right;
+}
+
+.enabled-button button {
+  background-color: #fcfafa;
+  color: rgb(145, 143, 143);
+  width: 100%;
+  height: 25px;
+  border-radius: 10px;
+}
+
+.monitors-table td {
+  padding: 14px 8px;
+  border-bottom: 1px solid #262626;
+  vertical-align: middle;
+}
+
+.monitors-table tr:last-child td {
+  border-bottom: none;
+}
+
+.monitor-url {
+  font-size: 11px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  line-height: 100%;
+}
+
+.monitor-interval {
+  margin-top: 5px;
+  font-size: 11px;
+  color: #a3a3a3;
+}
+
+.monitors-table td:nth-child(2) {
+  width: 17%;
+}
+
+.monitors-table td:nth-child(3) {
+  width: 10%;
+  white-space: nowrap;
+}
+
+.monitors-table td:nth-child(4) {
+  width: 13%;
+  font-size: 14px;
+  line-height: 1.3;
+}
+
+.monitors-table td:nth-child(5) {
+  width: 16%;
+  white-space: nowrap;
+}
+
+.monitors-table td:nth-child(6) {
+  width: 11%;
 }

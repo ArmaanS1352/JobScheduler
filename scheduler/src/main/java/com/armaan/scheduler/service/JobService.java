@@ -241,7 +241,6 @@ move on to the finally block regardless and release the jobId while its still wo
             String previousHash = websiteMonitor.getLastContentHash();
             websiteMonitor.setLastContentHash(hash);
             contentChanged = previousHash != null && !previousHash.equals(hash);
-            websiteMonitorRepository.save(websiteMonitor);
         }
         
         //create monitorcheck record to identify this particular event of checking the website, associate with the webmon that caused it and save
@@ -251,7 +250,10 @@ move on to the finally block regardless and release the jobId while its still wo
         check.setResponseTimeMs(elapsedMs);
         check.setHttpStatusCode(status);
         check.setErrorMessage(errorMessage);
-        monitorCheckRepository.save(check);
+        MonitorCheck savedCheck = monitorCheckRepository.save(check);
+
+        websiteMonitor.setLatestCheck(savedCheck);
+        websiteMonitorRepository.save(websiteMonitor);
     }
 
     private interface ThrowingConsumer<T> {
@@ -311,7 +313,7 @@ move on to the finally block regardless and release the jobId while its still wo
         job.setJobStatus(JobStatus.RUNNING);
         job.setStartedAt(Instant.now());
         job.setAttempts(job.getAttempts() + 1);
-        Job savedJob = jobRepository.save(job);
+        jobRepository.save(job);
     }
 
     public void markCompleted (Job job) {

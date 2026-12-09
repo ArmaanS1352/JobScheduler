@@ -3,6 +3,8 @@ package com.armaan.scheduler.model;
 import java.time.Instant;
 import java.util.UUID;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
+
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.Id;
@@ -20,6 +22,7 @@ public class MonitorCheck {
     private UUID id;
 
     @ManyToOne 
+    @JsonIgnore 
     private WebsiteMonitor monitor;
 
     @OneToOne 

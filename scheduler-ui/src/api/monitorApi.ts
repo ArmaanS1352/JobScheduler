@@ -19,8 +19,8 @@ export async function getMonitor (id: string): Promise<WebsiteMonitor> {
     return response.json()
 }
 
-export async function createMonitor (url: string, intervalMinutes: number) {
-    const params = new URLSearchParams({url, intervalMinutes: intervalMinutes.toString()})
+export async function createMonitor (url: string, interval: number) {
+    const params = new URLSearchParams({url, interval: interval.toString()})
     const response = await fetch(API_URL + "?" + params.toString(), {
             method: "POST"
         })
