@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.armaan.scheduler.model.MonitorCheck;
 import com.armaan.scheduler.model.WebsiteMonitor;
+import com.armaan.scheduler.model.WebsiteSnapshot;
 import com.armaan.scheduler.service.WebsiteMonitorService;
 import org.springframework.web.bind.annotation.PostMapping;
 
@@ -52,6 +53,11 @@ public class WebsiteMonitorController {
     @GetMapping("/{id}/checks")
     public List<MonitorCheck> getMonitorChecks(@PathVariable UUID id) {
         return websiteMonitorService.getMonitorChecks(id);
+    }
+
+    @GetMapping("/{id}/snapshots")
+    public List<WebsiteSnapshot> getWebsiteSnapshots (@PathVariable UUID id) {
+        return websiteMonitorService.getWebsiteSnapshots(id);
     }
     
 }

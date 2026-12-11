@@ -32,9 +32,11 @@ import com.armaan.scheduler.model.JobStatus;
 import com.armaan.scheduler.model.JobType;
 import com.armaan.scheduler.model.MonitorCheck;
 import com.armaan.scheduler.model.WebsiteMonitor;
+import com.armaan.scheduler.model.WebsiteSnapshot;
 import com.armaan.scheduler.repository.JobRepository;
 import com.armaan.scheduler.repository.MonitorCheckRepository;
 import com.armaan.scheduler.repository.WebsiteMonitorRepository;
+import com.armaan.scheduler.repository.WebsiteSnapshotRepository;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
@@ -48,10 +50,13 @@ public class JobService {
     private final JobRepository jobRepository;
     private final MonitorCheckRepository monitorCheckRepository;
     private final WebsiteMonitorRepository websiteMonitorRepository;
+    private final WebsiteSnapshotRepository websiteSnapshotRepository;
+
     private final ObjectMapper objectMapper = new ObjectMapper(); //JSON parsing to handle http calls
     private final Map<JobType, ThrowingConsumer<Job>> registry = new EnumMap<>(JobType.class); //maps a throwingconsumer of type job to each entry in the JobType enum
     private final ExecutorService executor = Executors.newCachedThreadPool(); //runs jobs on a timeout thread
     private final Set<UUID> activeJobs = ConcurrentHashMap.newKeySet();
+
     private enum WorkerState {
         NOT_STARTED,
         RUNNING,
@@ -60,10 +65,13 @@ public class JobService {
     }
     
     @Autowired
-    public JobService (JobRepository jobRepository, MonitorCheckRepository monitorCheckRepository, WebsiteMonitorRepository websiteMonitorRepository) {
+    public JobService (JobRepository jobRepository, MonitorCheckRepository monitorCheckRepository, WebsiteMonitorRepository websiteMonitorRepository,
+                        WebsiteSnapshotRepository websiteSnapshotRepository) 
+    {
         this.jobRepository = jobRepository;
         this.monitorCheckRepository = monitorCheckRepository;
         this.websiteMonitorRepository = websiteMonitorRepository;
+        this.websiteSnapshotRepository = websiteSnapshotRepository;
         registerDefaultHandlers();
     }
 
@@ -188,7 +196,6 @@ move on to the finally block regardless and release the jobId while its still wo
     }
 
     private void handleWebsiteMonitor (Job job) throws Exception{
-        //validate url, disable 4xx/5xx http codes throwing exceptions 
         WebsiteMonitor websiteMonitor = job.getMonitor();
         if (websiteMonitor == null)
             throw new Exception("no monitor");
@@ -206,7 +213,6 @@ move on to the finally block regardless and release the jobId while its still wo
             }
         });
 
-        //make http request, measure time
         long start = System.nanoTime(), elapsedMs = 0;
         ResponseEntity<String> response = null;
         String errorMessage = null;
@@ -220,7 +226,6 @@ move on to the finally block regardless and release the jobId while its still wo
         }
 
 
-        //parse out http response, use javas messagedigest to hash body into bytes, then convert to hex (storable in string)
         Integer status = null; boolean available = false; String body = null;
         if (response != null) {
             status = response.getStatusCode().value();
@@ -235,15 +240,19 @@ move on to the finally block regardless and release the jobId while its still wo
             hash = HexFormat.of().formatHex(hashBytes);
         }
 
-        //update webmon record if there were any changes to site (besides errors)
         boolean contentChanged = false;
+        String previousHash = null;
         if (hash != null) {
-            String previousHash = websiteMonitor.getLastContentHash();
+            previousHash = websiteMonitor.getLastContentHash();
             websiteMonitor.setLastContentHash(hash);
             contentChanged = previousHash != null && !previousHash.equals(hash);
         }
+
+        if (hash != null && (previousHash == null || contentChanged)) {
+            WebsiteSnapshot snapshot = new WebsiteSnapshot(body, hash, websiteMonitor);
+            websiteSnapshotRepository.save(snapshot);
+        }
         
-        //create monitorcheck record to identify this particular event of checking the website, associate with the webmon that caused it and save
         MonitorCheck check = new MonitorCheck(websiteMonitor, job);
         check.setAvailable(available);
         check.setContentChanged(contentChanged);
@@ -256,16 +265,15 @@ move on to the finally block regardless and release the jobId while its still wo
         websiteMonitorRepository.save(websiteMonitor);
     }
 
+
+
+
+
+
+
     private interface ThrowingConsumer<T> {
         void accept(T t) throws Exception;
     }
-
-
-
-
-
-
-
 
     public Job createJob (Job job) {
         job.setJobStatus(JobStatus.PENDING);

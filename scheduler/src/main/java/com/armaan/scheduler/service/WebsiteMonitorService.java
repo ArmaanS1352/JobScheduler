@@ -6,8 +6,10 @@ import com.armaan.scheduler.model.Job;
 import com.armaan.scheduler.model.JobType;
 import com.armaan.scheduler.model.MonitorCheck;
 import com.armaan.scheduler.model.WebsiteMonitor;
+import com.armaan.scheduler.model.WebsiteSnapshot;
 import com.armaan.scheduler.repository.MonitorCheckRepository;
 import com.armaan.scheduler.repository.WebsiteMonitorRepository;
+import com.armaan.scheduler.repository.WebsiteSnapshotRepository;
 
 import org.springframework.transaction.annotation.Transactional;
 
@@ -21,11 +23,15 @@ public class WebsiteMonitorService {
     private final JobService jobService;
     private final WebsiteMonitorRepository monitorRepository;
     private final MonitorCheckRepository monitorCheckRepository;
+    private final WebsiteSnapshotRepository websiteSnapshotRepository;
 
-    public WebsiteMonitorService (WebsiteMonitorRepository monitorRepository, JobService jobService, MonitorCheckRepository monitorCheckRepository) {
+    public WebsiteMonitorService (WebsiteMonitorRepository monitorRepository, JobService jobService, MonitorCheckRepository monitorCheckRepository,
+                                  WebsiteSnapshotRepository websiteSnapshotRepository) 
+    {
         this.monitorRepository = monitorRepository;
         this.jobService = jobService;
         this.monitorCheckRepository = monitorCheckRepository;
+        this.websiteSnapshotRepository = websiteSnapshotRepository;
     }
 
     public void createMonitor (String url, int interval) {
@@ -90,5 +96,9 @@ public class WebsiteMonitorService {
 
         mon.setNextCheckAt(Instant.now().plusSeconds(mon.getinterval()));
         save(mon);
+    }
+
+    public List<WebsiteSnapshot> getWebsiteSnapshots (UUID id) {
+        return websiteSnapshotRepository.findByMonitor_IdOrderByCreatedAtAsc(id);
     }
 }
