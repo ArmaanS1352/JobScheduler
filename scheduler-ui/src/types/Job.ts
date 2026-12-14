@@ -5,7 +5,7 @@ export interface Job {
     payload: string
     errorMessage: string | null
 
-    jobType: "PRINT" | "HTTP_CALL"
+    jobType: "PRINT" | "HTTP_CALL" | "WEBSITE_MONITOR" | "AI"
 
     jobStatus:
           "PENDING"
@@ -27,4 +27,5 @@ export interface Job {
     startedAt: string | null
     completedAt: string | null
     createdAt: string 
+    result: string | null
 }

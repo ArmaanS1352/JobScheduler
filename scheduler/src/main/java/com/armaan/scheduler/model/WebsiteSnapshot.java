@@ -3,6 +3,8 @@ package com.armaan.scheduler.model;
 import java.time.Instant;
 import java.util.UUID;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
+
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
@@ -27,7 +29,11 @@ public class WebsiteSnapshot {
 
     @ManyToOne
     @JoinColumn(name = "website_monitor_id")
+    @JsonIgnore
     private WebsiteMonitor monitor;
+
+    @Column(columnDefinition = "TEXT")
+    private String changeAnalysis;
 
     public WebsiteSnapshot() {
         createdAt = Instant.now();
@@ -53,6 +59,9 @@ public class WebsiteSnapshot {
 
     public void setMonitor (WebsiteMonitor monitor) {this.monitor = monitor;}
     public WebsiteMonitor getMonitor () {return monitor; }
+
+    public void setChangeAnalysis (String changeAnalysis) {this.changeAnalysis = changeAnalysis;}
+    public String getChangeAnalysis () {return changeAnalysis;}
 
     public Instant getCreatedAt() {return createdAt;}
 }

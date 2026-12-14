@@ -4,6 +4,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.Instant;
 import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
@@ -37,6 +38,7 @@ import com.armaan.scheduler.repository.JobRepository;
 import com.armaan.scheduler.repository.MonitorCheckRepository;
 import com.armaan.scheduler.repository.WebsiteMonitorRepository;
 import com.armaan.scheduler.repository.WebsiteSnapshotRepository;
+import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
@@ -51,6 +53,7 @@ public class JobService {
     private final MonitorCheckRepository monitorCheckRepository;
     private final WebsiteMonitorRepository websiteMonitorRepository;
     private final WebsiteSnapshotRepository websiteSnapshotRepository;
+    private final OllamaAiService aiService;
 
     private final ObjectMapper objectMapper = new ObjectMapper(); //JSON parsing to handle http calls
     private final Map<JobType, ThrowingConsumer<Job>> registry = new EnumMap<>(JobType.class); //maps a throwingconsumer of type job to each entry in the JobType enum
@@ -66,12 +69,13 @@ public class JobService {
     
     @Autowired
     public JobService (JobRepository jobRepository, MonitorCheckRepository monitorCheckRepository, WebsiteMonitorRepository websiteMonitorRepository,
-                        WebsiteSnapshotRepository websiteSnapshotRepository) 
+                        WebsiteSnapshotRepository websiteSnapshotRepository, OllamaAiService aiService) 
     {
         this.jobRepository = jobRepository;
         this.monitorCheckRepository = monitorCheckRepository;
         this.websiteMonitorRepository = websiteMonitorRepository;
         this.websiteSnapshotRepository = websiteSnapshotRepository;
+        this.aiService = aiService;
         registerDefaultHandlers();
     }
 
@@ -129,7 +133,8 @@ move on to the finally block regardless and release the jobId while its still wo
             workerSubmitted = true;
 
             try {
-                f.get(10, TimeUnit.SECONDS);
+                int timeLimit = job.getJobType() == JobType.AI ? 60 * 5 : 10;
+                f.get(timeLimit, TimeUnit.SECONDS);
                 markCompleted(job);
             } 
             catch (TimeoutException e) {
@@ -170,11 +175,14 @@ move on to the finally block regardless and release the jobId while its still wo
         registry.put(JobType.PRINT, this::handlePrint);
         registry.put(JobType.HTTP_CALL, this::handleHttpCall);
         registry.put(JobType.WEBSITE_MONITOR, this::handleWebsiteMonitor);
+        registry.put(JobType.AI, this::handleAiAnalysis);
     }
+
 
     private void handlePrint (Job job) {
         System.out.println("PRINT job payload: " + job.getPayload());
     }
+
 
     private void handleHttpCall (Job job) throws Exception {
         JsonNode node = objectMapper.readTree(job.getPayload());
@@ -194,6 +202,61 @@ move on to the finally block regardless and release the jobId while its still wo
             rt.getForEntity(url, String.class);
         }
     }
+
+
+    private void handleAiAnalysis (Job job) throws Exception{
+        Map<String, String> payload = objectMapper.readValue(job.getPayload(), new TypeReference<Map<String, String>>() {});
+        String operation = payload.get("operation");
+        switch (operation) {
+            case "CHANGE": 
+                handleChangeAnalysis(payload); break;
+            case "HISTORY": 
+                String result = handleHistoryAnalysis(payload); 
+                job.setResult(result);
+                break;
+            default:
+                throw new IllegalArgumentException("Unknown AI operation: " + operation);
+        }
+    }
+
+    private void handleChangeAnalysis (Map<String, String> payload) throws Exception {
+        UUID old = UUID.fromString(payload.get("oldSnapshotId"));
+        UUID newest = UUID.fromString(payload.get("newSnapshotId"));
+
+        WebsiteSnapshot oldSnapshot = websiteSnapshotRepository.findById(old).orElseThrow(() -> new Exception("Snapshot not found."));
+        WebsiteSnapshot newSnapshot = websiteSnapshotRepository.findById(newest).orElseThrow(() -> new Exception("Snapshot not found."));
+
+        String oldParsed = aiService.extractText(oldSnapshot.getContent());
+        String newParsed = aiService.extractText(newSnapshot.getContent());
+        if (oldParsed.equals(newParsed))
+            return; 
+    
+        String input = """
+            PREVIOUS SNAPSHOT:
+            %s
+
+            CURRENT SNAPSHOT:
+            %s
+            """.formatted(oldParsed, newParsed);
+        
+        String analysis = this.aiService.generateResponse(instructionsChange, input);
+        newSnapshot.setChangeAnalysis(analysis);
+        websiteSnapshotRepository.save(newSnapshot);
+    }
+
+    private String handleHistoryAnalysis (Map<String, String> payload) throws Exception {
+        UUID id = UUID.fromString(payload.get("monitorId"));
+        List<WebsiteSnapshot> allSnapshots = websiteSnapshotRepository.findByMonitor_IdOrderByCreatedAtAsc(id);
+
+        String input = "";
+        for (int i = 0; i < allSnapshots.size(); ++i) {
+            String parsed = aiService.extractText(allSnapshots.get(i).getContent());
+            input += "Snapshot number " + (i + 1) + ":\n" + parsed + "\n\n";
+        }
+
+        return aiService.generateResponse(instructionsHistory, input);
+    }
+    
 
     private void handleWebsiteMonitor (Job job) throws Exception{
         WebsiteMonitor websiteMonitor = job.getMonitor();
@@ -249,8 +312,24 @@ move on to the finally block regardless and release the jobId while its still wo
         }
 
         if (hash != null && (previousHash == null || contentChanged)) {
-            WebsiteSnapshot snapshot = new WebsiteSnapshot(body, hash, websiteMonitor);
-            websiteSnapshotRepository.save(snapshot);
+            WebsiteSnapshot oldSnapshot = websiteMonitor.getLatestSnapshot();
+            WebsiteSnapshot newSnapshot = new WebsiteSnapshot(body, hash, websiteMonitor);
+            WebsiteSnapshot savedSnapshot = websiteSnapshotRepository.save(newSnapshot);
+            websiteMonitor.setLatestSnapshot(savedSnapshot);
+
+            if (oldSnapshot != null) {
+                Map<String, String> payload = new HashMap<>();
+                payload.put("oldSnapshotId", oldSnapshot.getID().toString());
+                payload.put("newSnapshotId", savedSnapshot.getID().toString());
+                payload.put("operation", "CHANGE");
+                String jsonPayload = objectMapper.writeValueAsString(payload);
+
+                Job aiJob = new Job();
+                aiJob.setJobType(JobType.AI);
+                aiJob.setPayload(jsonPayload);
+                aiJob.setMonitor(websiteMonitor);
+                createJob(aiJob);
+            }  
         }
         
         MonitorCheck check = new MonitorCheck(websiteMonitor, job);
@@ -352,4 +431,55 @@ move on to the finally block regardless and release the jobId while its still wo
         job.setErrorMessage(error);
         jobRepository.save(job);
     }
+
+
+
+
+
+
+
+    private static final String instructionsChange = """
+    You are comparing two website snapshots.
+
+    SNAPSHOT 1 is the older version.
+    SNAPSHOT 2 is the newer version.
+
+    Find what changed between them.
+
+    Describe ONLY those changes. Do not summarize either
+    snapshot or explain its subject matter.
+
+    Output a maximum of 5 short bullet points.
+    For each change, state what the old content said
+    and what the new content says.
+
+    Do not include anything that did not change.
+    Do not use outside knowledge.
+
+    If there are no meaningful changes, say:
+    "No meaningful changes detected."
+
+    Your entire response must consist of the change report.
+    """;
+
+    private static final String instructionsHistory = """
+    You are analyzing the historical content of a website.
+
+    You will receive a chronological sequence of website snapshots,
+    ordered from oldest to newest.
+
+    Analyze how the website's content has evolved over time.
+
+    Identify the major changes, developments, and trends across
+    the snapshots.
+
+    Do not summarize each snapshot individually.
+    Focus on the overall progression of the content.
+
+    Do not use outside knowledge or make assumptions.
+
+    Keep your response concise and organized using bullet points.
+
+    Your entire response must consist of the historical analysis.
+    """;
 }

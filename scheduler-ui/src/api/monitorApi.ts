@@ -44,3 +44,11 @@ export async function getMonitorChecks(id: string): Promise<MonitorCheck[]> {
 
     return response.json()
 }
+
+export async function analyzeMonitorHistory (id: string) {
+    const response = await fetch(API_URL + "/" + id + "/analyze-history", {method: "POST"})
+    if (!response.ok)
+        throw new Error("Failed to request history analysis!")
+
+    return response.json()
+}

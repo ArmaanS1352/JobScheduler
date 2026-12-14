@@ -40,6 +40,10 @@ public class WebsiteMonitor {
     @JoinColumn (name = "latest_check_id", nullable = true)
     private MonitorCheck latestCheck;
 
+    @OneToOne
+    @JoinColumn (name = "latest_snapshot_id", nullable = true)
+    private WebsiteSnapshot latestSnapshot;
+
     public WebsiteMonitor() {
         url = "";
         interval = 0;
@@ -80,6 +84,9 @@ public class WebsiteMonitor {
 
     public void setLatestCheck (MonitorCheck latestCheck) {this.latestCheck = latestCheck;}
     public MonitorCheck getLatestCheck () {return latestCheck;}
+
+    public void setLatestSnapshot (WebsiteSnapshot latestSnapshot) {this.latestSnapshot = latestSnapshot;}
+    public WebsiteSnapshot getLatestSnapshot () {return latestSnapshot;}
 
     public Instant getCreatedAt() {return createdAt;}
 }

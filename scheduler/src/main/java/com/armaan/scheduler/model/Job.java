@@ -47,6 +47,9 @@ public class Job {
     @JsonIgnore 
     private WebsiteMonitor monitor;
 
+    @Column (nullable = true)
+    private String result;
+
     public Job () {
        //name = "";
         payload = "";
@@ -101,6 +104,9 @@ public class Job {
 
     public void setMonitor (WebsiteMonitor monitor) {this.monitor = monitor;}
     public WebsiteMonitor getMonitor () {return monitor;}
+
+    public void setResult (String result) {this.result = result;}
+    public String getResult () {return result;}
 
     public Instant getCreatedAt() {return createdAt;}
 }
