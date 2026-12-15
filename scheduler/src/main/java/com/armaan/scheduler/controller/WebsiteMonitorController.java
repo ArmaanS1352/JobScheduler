@@ -73,6 +73,11 @@ public class WebsiteMonitorController {
         return websiteMonitorService.getWebsiteSnapshots(id);
     }
 
+    @GetMapping("/{id}/snapshot")
+    public WebsiteSnapshot getWebsiteSnapshot (@PathVariable UUID id) {
+        return websiteMonitorService.getWebsiteSnapshot(id);
+    }
+
     @PostMapping("/{id}/analyze-history")
     public ResponseEntity<?> analyzeHistory(@PathVariable UUID id) throws Exception{
         WebsiteMonitor monitor = websiteMonitorService.getMonitor(id);

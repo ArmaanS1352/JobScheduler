@@ -1,5 +1,6 @@
 import type { WebsiteMonitor } from "../types/WebsiteMonitor";
 import type { MonitorCheck } from "../types/MonitorCheck";
+import type { WebsiteSnapshot } from "../types/WebsiteSnapshot";
 
 const API_URL = "http://localhost:8080/website_monitors"
 
@@ -41,6 +42,22 @@ export async function getMonitorChecks(id: string): Promise<MonitorCheck[]> {
     const response = await fetch(API_URL + "/" + id + "/checks")
     if (!response.ok)
         throw new Error("Failed to fetch monitor checks")
+
+    return response.json()
+}
+
+export async function getSnapshots (id: string): Promise<WebsiteSnapshot[]> {
+    const response = await fetch(API_URL + "/" + id + "/snapshots")
+    if (!response.ok)
+        throw new Error("Failed to fetch snapshots!")
+
+    return response.json()
+}
+
+export async function getSnapshot (id: string): Promise<WebsiteSnapshot> {
+    const response = await fetch(API_URL + "/" + id + "/snapshot")
+    if (!response.ok)
+        throw new Error("Failed to fetch snapshot!")
 
     return response.json()
 }

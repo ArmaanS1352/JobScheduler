@@ -120,6 +120,8 @@ move on to the finally block regardless and release the jobId while its still wo
                     return;
 
                 try {
+                    System.out.println("executing job: " + job.getUuid());
+                    System.out.println("job type " + job.getJobType());
                     handler.accept(job);
                 } catch (Exception e) {
                     throw new RuntimeException(e);
@@ -205,6 +207,8 @@ move on to the finally block regardless and release the jobId while its still wo
 
 
     private void handleAiAnalysis (Job job) throws Exception{
+        System.out.println("Entered aianalysis handler");
+        System.out.println("Payload " + job.getPayload());
         Map<String, String> payload = objectMapper.readValue(job.getPayload(), new TypeReference<Map<String, String>>() {});
         String operation = payload.get("operation");
         switch (operation) {
@@ -228,9 +232,12 @@ move on to the finally block regardless and release the jobId while its still wo
 
         String oldParsed = aiService.extractText(oldSnapshot.getContent());
         String newParsed = aiService.extractText(newSnapshot.getContent());
-        if (oldParsed.equals(newParsed))
+        if (oldParsed.equals(newParsed)) {
+            newSnapshot.setChangeAnalysis("No meaningful change.");
+            websiteSnapshotRepository.save(newSnapshot);
             return; 
-    
+        }
+        
         String input = """
             PREVIOUS SNAPSHOT:
             %s
@@ -238,7 +245,7 @@ move on to the finally block regardless and release the jobId while its still wo
             CURRENT SNAPSHOT:
             %s
             """.formatted(oldParsed, newParsed);
-        
+
         String analysis = this.aiService.generateResponse(instructionsChange, input);
         newSnapshot.setChangeAnalysis(analysis);
         websiteSnapshotRepository.save(newSnapshot);
@@ -311,10 +318,11 @@ move on to the finally block regardless and release the jobId while its still wo
             contentChanged = previousHash != null && !previousHash.equals(hash);
         }
 
+        WebsiteSnapshot savedSnapshot = null;
         if (hash != null && (previousHash == null || contentChanged)) {
             WebsiteSnapshot oldSnapshot = websiteMonitor.getLatestSnapshot();
             WebsiteSnapshot newSnapshot = new WebsiteSnapshot(body, hash, websiteMonitor);
-            WebsiteSnapshot savedSnapshot = websiteSnapshotRepository.save(newSnapshot);
+            savedSnapshot = websiteSnapshotRepository.save(newSnapshot);
             websiteMonitor.setLatestSnapshot(savedSnapshot);
 
             if (oldSnapshot != null) {
@@ -338,6 +346,8 @@ move on to the finally block regardless and release the jobId while its still wo
         check.setResponseTimeMs(elapsedMs);
         check.setHttpStatusCode(status);
         check.setErrorMessage(errorMessage);
+        if (savedSnapshot != null)
+            check.setSnapshot(savedSnapshot);
         MonitorCheck savedCheck = monitorCheckRepository.save(check);
 
         websiteMonitor.setLatestCheck(savedCheck);

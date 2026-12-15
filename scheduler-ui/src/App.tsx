@@ -4,7 +4,8 @@ import type { Job } from './types/Job'
 import { getJobs, createJob } from './api/jobApi'
 import JobStatusBadge from './components/JobStatusBadge'
 import type { WebsiteMonitor } from './types/WebsiteMonitor'
-import { createMonitor, getAllMonitors, toggleMonitor } from './api/monitorApi'
+import { analyzeMonitorHistory, createMonitor, getAllMonitors, getSnapshot, toggleMonitor } from './api/monitorApi'
+import type { WebsiteSnapshot } from './types/WebsiteSnapshot'
 
 const jobConfig = {
 		PRINT: {
@@ -31,6 +32,12 @@ function App() {
 
 	const [monitors, setMonitors] = useState<WebsiteMonitor[]>([])
 	const [monitorInterval, setMonitorInterval] = useState("")
+	const [activeChangeSnapshot, setActiveChangeSnapshot] = useState("")
+
+	const [analysisType, setAnalysisType] = useState<"CHANGE" | "HISTORY" | null> (null)
+	const [analysis, setAnalysis] = useState("")
+	const [activeHistoryJob, setActiveHistoryJob] = useState("")
+	const [snapshot, setSnapshot] = useState<WebsiteSnapshot | null>(null)
 
 	const currConfig = jobConfig[jobType as keyof typeof jobConfig]
 	const inputEmpty = payload.trim().length === 0 || (jobType === "WEBSITE_MONITOR" && monitorInterval.trim() === "")
@@ -50,7 +57,43 @@ function App() {
 		return () => clearInterval(interval)
 	}, [])
 
-	//createMonitor("https://www.worldometers.info/world-population/", 30)
+	useEffect(() => {
+		if (!activeHistoryJob) return
+
+		const job = jobs.find(job => job.uuid === activeHistoryJob)
+		if (!job) return
+
+		if (job.jobStatus === "COMPLETED") {
+			setAnalysis(job.result ?? "No analysis result was returned!")
+			setActiveHistoryJob("")
+		}
+		else if (job.jobStatus === "FAILED") {
+			setAnalysis(job.errorMessage ?? "History analysis failed!")
+			setActiveHistoryJob("")
+		}
+	}, [jobs, activeHistoryJob])
+
+	useEffect(() => {
+		if (analysisType !== "CHANGE" || !activeChangeSnapshot) return
+
+		async function pollSnapshot() {
+			try {
+				const data = await getSnapshot(activeChangeSnapshot)
+				setSnapshot(data)
+
+				if (data?.changeAnalysis) {
+					setAnalysis(data.changeAnalysis)
+					setActiveChangeSnapshot("")
+				}
+			} catch (error) {
+				console.error(error)
+			}
+		}
+
+		pollSnapshot()
+		const interval = setInterval(pollSnapshot, 1000)
+		return () => clearInterval(interval)
+	}, [analysisType, activeChangeSnapshot])
 
 	async function loadJobs() {
 		try {
@@ -98,6 +141,26 @@ function App() {
 			 ))
 		} catch (error) {
 			console.error(error)
+		}
+	}
+
+	async function analysisHandler(type: "CHANGE" | "HISTORY", id: string) {
+		setAnalysisType(type)
+		setAnalysis("")
+		setActiveHistoryJob("")
+		setActiveChangeSnapshot("")
+
+		try {
+			if (type === "HISTORY") {
+				const job = await analyzeMonitorHistory(id)
+				setActiveHistoryJob(job.uuid)
+			}
+			else if (type === "CHANGE"){
+				setActiveChangeSnapshot(id)
+			}
+		} catch (error) {
+			console.error(error)
+			setAnalysis("Failed to request analysis!")
 		}
 	}
 
@@ -214,14 +277,6 @@ function App() {
 
 					<tbody>
 						{jobs.map((job) => (
-							/*<tr key={job.uuid}>
-								<td>{job.uuid.substring(0, 8)}</td>
-								<td>{job.jobType}</td>
-								<td>  <JobStatusBadge status={job.jobStatus}/>  </td>
-								<td>{job.attempts} / {job.maxAttempts}</td>
-								<td>{new Date(job.scheduledTime).toLocaleString()}</td>
-							</tr>*/
-
 							<tr key={job.uuid}>
 								<td>
 									<div className='job-type'>{job.jobType}</div>
@@ -253,38 +308,74 @@ function App() {
 					<tbody>
 						{monitors.map( (monitor) => (
 							<tr key={monitor.uuid}>
+
 								<td>
 									<div className='monitor-url'>{monitor.url}</div>
 									<div className='monitor-interval'>Every {monitor.interval} seconds</div>
 								</td>
+
 								<td>
 									{<JobStatusBadge status={
 										!monitor.latestCheck 
 											? "WAITING" 
 											: monitor.latestCheck.available ? "AVAILABLE" : "UNAVAILABLE"}/>}
 								</td>
+
 								<td>
 									{monitor.latestCheck ? monitor.latestCheck.responseTimeMs + "ms" : "-"}
 								</td>
-								{/*<td>
-									{monitor.enabled ? "Enabled" : "Disabled"}
-								</td>*/}
+
 								<td>
 									{monitor.lastCheckedAt ? new Date(monitor.lastCheckedAt).toLocaleString() : "Never checked"}
 								</td>
+
 								<td>
-									{<JobStatusBadge status={monitor.latestCheck?.contentChanged ? "CHANGED" : "UNCHANGED" }/>}
+									{monitor.latestCheck?.contentChanged && monitor.latestCheck.snapshotId
+										? (<button onClick={() => analysisHandler("CHANGE", monitor.latestCheck!.snapshotId!)}>
+											<JobStatusBadge status='CHANGED'/>
+										</button> )
+										: (<JobStatusBadge status='UNCHANGED'/>)
+									}					
 								</td>
+
 								<td className='enabled-button'>
 									<button onClick={() => toggleMonitorHandler(monitor.uuid)}>
 										{monitor.enabled ? "Disable" : "Enable"}
 									</button>
 								</td>
+
+								<td>
+									<button onClick={() => analysisHandler("HISTORY", monitor.uuid)}>
+										History Analysis
+									</button>
+								</td>
+
 							</tr>
 						))}
 					</tbody>
 				</table>
 			</section>
+
+
+			{analysisType != null && (
+				<div className='modal-overlay'>
+					<div className='analysis-modal'>
+						<div className='modal-header'>
+							<h2>
+								{analysisType == "CHANGE" ? "Change Analysis" : "History Analysis"}
+							</h2>
+
+							<button onClick={() => setAnalysisType(null)}>
+								x
+							</button>
+						</div>
+
+						<div className='analysis-content'>
+							{analysis || "Analysis will appear here..."}
+						</div>
+					</div>
+				</div>
+			)}
 		</div>
 	)
 }

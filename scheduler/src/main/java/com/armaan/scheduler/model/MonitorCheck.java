@@ -36,6 +36,10 @@ public class MonitorCheck {
     private boolean contentChanged;
     private String errorMessage;
 
+    @OneToOne
+    @JoinColumn(name = "snapshot_id")
+    private WebsiteSnapshot snapshot;
+
     public MonitorCheck() {
         //only needed for JPA to instantiate entities when loading from database
     }
@@ -71,4 +75,7 @@ public class MonitorCheck {
     
     public void setErrorMessage (String errorMessage) {this.errorMessage = errorMessage;}
     public String getErrorMessage () {return errorMessage;}
+
+    public void setSnapshot (WebsiteSnapshot snapshot) {this.snapshot = snapshot;}
+    public UUID getSnapshotId () {return snapshot != null ? snapshot.getID() : null;}
 }

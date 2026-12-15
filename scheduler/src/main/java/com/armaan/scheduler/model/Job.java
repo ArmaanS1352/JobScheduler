@@ -47,7 +47,7 @@ public class Job {
     @JsonIgnore 
     private WebsiteMonitor monitor;
 
-    @Column (nullable = true)
+    @Column (columnDefinition = "TEXT", nullable = true)
     private String result;
 
     public Job () {

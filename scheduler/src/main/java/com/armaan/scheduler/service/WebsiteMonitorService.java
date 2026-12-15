@@ -101,4 +101,8 @@ public class WebsiteMonitorService {
     public List<WebsiteSnapshot> getWebsiteSnapshots (UUID id) {
         return websiteSnapshotRepository.findByMonitor_IdOrderByCreatedAtAsc(id);
     }
+
+    public WebsiteSnapshot getWebsiteSnapshot (UUID id) {
+        return websiteSnapshotRepository.findById(id).orElse(null);
+    }
 }

@@ -11,4 +11,5 @@ export interface MonitorCheck {
     responseTimeMs: number 
     contentChanged: boolean
     errorMessage: string | null
+    snapshotId: string | null
 }
