@@ -16,7 +16,6 @@ public class JobRunner {
         this.jobService = jobService;
     }
 
-    //every 5s for now
     @Scheduled(fixedRate = 1000)
     public void processJobs() {
         List<Job> jobs = jobService.getDueJobs();

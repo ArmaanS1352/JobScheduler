@@ -15,8 +15,11 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
 import org.springframework.beans.factory.annotation.Autowired;
@@ -55,9 +58,10 @@ public class JobService {
     private final WebsiteSnapshotRepository websiteSnapshotRepository;
     private final OllamaAiService aiService;
 
-    private final ObjectMapper objectMapper = new ObjectMapper(); //JSON parsing to handle http calls
-    private final Map<JobType, ThrowingConsumer<Job>> registry = new EnumMap<>(JobType.class); //maps a throwingconsumer of type job to each entry in the JobType enum
-    private final ExecutorService executor = Executors.newCachedThreadPool(); //runs jobs on a timeout thread
+    private final ObjectMapper objectMapper = new ObjectMapper(); 
+    private final Map<JobType, ThrowingConsumer<Job>> registry = new EnumMap<>(JobType.class); 
+    private final ExecutorService executor = Executors.newCachedThreadPool(); 
+    private final ScheduledExecutorService timeoutExecutor = Executors.newScheduledThreadPool(1);
     private final Set<UUID> activeJobs = ConcurrentHashMap.newKeySet();
 
     private enum WorkerState {
@@ -108,58 +112,66 @@ move on to the finally block regardless and release the jobId while its still wo
         }
         
 
-        boolean workerSubmitted = false;
+        AtomicBoolean finished = new AtomicBoolean(false);
         AtomicReference<WorkerState> workerState = new AtomicReference<>(WorkerState.NOT_STARTED);
+        AtomicReference<ScheduledFuture<?>> timeoutTaskRef = new AtomicReference<>();
+        boolean workerSubmitted = false;
 
         try {
             markRunning(job);
 
-            Future<?> f = executor.submit(() -> {
+            int timeLimit = job.getJobType() == JobType.AI ? 60 * 5 : 10;
 
-                if (!workerState.compareAndSet(WorkerState.NOT_STARTED, WorkerState.RUNNING))
-                    return;
-
-                try {
-                    System.out.println("executing job: " + job.getUuid());
-                    System.out.println("job type " + job.getJobType());
-                    handler.accept(job);
-                } catch (Exception e) {
-                    throw new RuntimeException(e);
-                } finally {
-                    workerState.set(WorkerState.FINISHED);
-                    activeJobs.remove(job.getUuid());
-                }
-
-            });
-
-            workerSubmitted = true;
+            Future<?> future;
 
             try {
-                int timeLimit = job.getJobType() == JobType.AI ? 60 * 5 : 10;
-                f.get(timeLimit, TimeUnit.SECONDS);
-                markCompleted(job);
-            } 
-            catch (TimeoutException e) {
-                f.cancel(true);
+                future = executor.submit(() -> {
+                    if (!workerState.compareAndSet(WorkerState.NOT_STARTED, WorkerState.RUNNING))
+                        return;
 
+                    try {
+                        handler.accept(job);
+                        if (finished.compareAndSet(false, true))
+                            markCompleted(job);
+                    } catch (Exception e) {
+                        if (finished.compareAndSet(false, true)) {
+                            String error = e.getMessage() != null ? e.getMessage() : e.toString();
+                            handleFailed(job, error);
+                        }
+                    } finally {
+                        workerState.set(WorkerState.FINISHED);
+                        activeJobs.remove(job.getUuid());
+                        ScheduledFuture<?> timeoutTask = timeoutTaskRef.get();
+                        if (timeoutTask != null)
+                            timeoutTask.cancel(false);
+                    }
+                });
+
+                workerSubmitted = true;
+            } 
+            catch (RuntimeException e) {
+                if (finished.compareAndSet(false, true)) {
+                    String error = e.getMessage() != null ? e.getMessage() : e.toString();
+                    handleFailed(job, error);
+                }
+                return;
+            }
+
+            ScheduledFuture<?> timeoutTask = timeoutExecutor.schedule( () -> {
+                if (!finished.compareAndSet(false, true))
+                    return;
+
+                future.cancel(true);
                 if (workerState.compareAndSet(WorkerState.NOT_STARTED, WorkerState.CANCELLED_BEFORE_START))
                     activeJobs.remove(job.getUuid());
 
-                handleFailed(job, "Execution timed out.");
-            } 
-            catch (ExecutionException e) {
-                handleFailed(job, e.getCause() != null ? e.getCause().getMessage() : e.getMessage());
-            } 
-            catch (InterruptedException e) {
-                f.cancel(true);
+                handleFailed(job, "Execution timed out!");
+            }, timeLimit, TimeUnit.SECONDS);
 
-                if (workerState.compareAndSet(WorkerState.NOT_STARTED, WorkerState.CANCELLED_BEFORE_START))
-                    activeJobs.remove(job.getUuid());
+            timeoutTaskRef.set(timeoutTask);
 
-                Thread.currentThread().interrupt();
-                handleFailed(job, "Execution interrupted.");
-            } 
-
+            if (finished.get())
+                timeoutTask.cancel(false);
         } 
         finally {
             if (!workerSubmitted) {
@@ -207,8 +219,6 @@ move on to the finally block regardless and release the jobId while its still wo
 
 
     private void handleAiAnalysis (Job job) throws Exception{
-        System.out.println("Entered aianalysis handler");
-        System.out.println("Payload " + job.getPayload());
         Map<String, String> payload = objectMapper.readValue(job.getPayload(), new TypeReference<Map<String, String>>() {});
         String operation = payload.get("operation");
         switch (operation) {
