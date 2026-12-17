@@ -19,6 +19,7 @@ public class WebsiteMonitor {
     @GeneratedValue 
     private UUID id;
 
+    @Column(columnDefinition = "TEXT")
     private String url;
 
     @Column (name = "monitor_interval")
@@ -43,6 +44,9 @@ public class WebsiteMonitor {
     @OneToOne
     @JoinColumn (name = "latest_snapshot_id", nullable = true)
     private WebsiteSnapshot latestSnapshot;
+
+    @Column (columnDefinition = "TEXT", name = "latest_history_analysis", nullable = true)
+    private String historyAnalysis;
 
     public WebsiteMonitor() {
         url = "";
@@ -87,6 +91,9 @@ public class WebsiteMonitor {
 
     public void setLatestSnapshot (WebsiteSnapshot latestSnapshot) {this.latestSnapshot = latestSnapshot;}
     public WebsiteSnapshot getLatestSnapshot () {return latestSnapshot;}
+
+    public void setHistoryAnalysis(String historyAnalysis) {this.historyAnalysis = historyAnalysis;}
+    public String getHistoryAnalysis () {return historyAnalysis;}
 
     public Instant getCreatedAt() {return createdAt;}
 }

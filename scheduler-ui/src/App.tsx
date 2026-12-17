@@ -6,6 +6,7 @@ import JobStatusBadge from './components/JobStatusBadge'
 import type { WebsiteMonitor } from './types/WebsiteMonitor'
 import { analyzeMonitorHistory, createMonitor, getAllMonitors, getSnapshot, toggleMonitor } from './api/monitorApi'
 import type { WebsiteSnapshot } from './types/WebsiteSnapshot'
+import {RotateCw} from "lucide-react"
 
 const jobConfig = {
 		PRINT: {
@@ -33,8 +34,9 @@ function App() {
 	const [monitors, setMonitors] = useState<WebsiteMonitor[]>([])
 	const [monitorInterval, setMonitorInterval] = useState("")
 	const [activeChangeSnapshot, setActiveChangeSnapshot] = useState("")
+	const [activeMonitorId, setActiveMonitorId] = useState("")
 
-	const [analysisType, setAnalysisType] = useState<"CHANGE" | "HISTORY" | null> (null)
+	const [analysisType, setAnalysisType] = useState<"CHANGE" | "HISTORY" | "REGENERATE" | null> (null)
 	const [analysis, setAnalysis] = useState("")
 	const [activeHistoryJob, setActiveHistoryJob] = useState("")
 	const [snapshot, setSnapshot] = useState<WebsiteSnapshot | null>(null)
@@ -144,25 +146,39 @@ function App() {
 		}
 	}
 
-	async function analysisHandler(type: "CHANGE" | "HISTORY", id: string) {
+	async function analysisHandler(type: "CHANGE" | "HISTORY" | "REGENERATE", id: string) {
 		setAnalysisType(type)
 		setAnalysis("")
 		setActiveHistoryJob("")
 		setActiveChangeSnapshot("")
 
 		try {
-			if (type === "HISTORY") {
+
+			if (type === "REGENERATE") {
+				setActiveMonitorId(id)
 				const job = await analyzeMonitorHistory(id)
 				setActiveHistoryJob(job.uuid)
 			}
+
+			else if (type === "HISTORY") {
+				setActiveMonitorId(id)
+				const monitor = monitors.find(m => m.uuid === id)
+				if (!monitor?.historyAnalysis) 
+					analysisHandler("REGENERATE", id)
+				else
+					setAnalysis(monitor.historyAnalysis)
+			}
+
 			else if (type === "CHANGE"){
 				setActiveChangeSnapshot(id)
 			}
+
 		} catch (error) {
 			console.error(error)
 			setAnalysis("Failed to request analysis!")
 		}
 	}
+
 
 
 	
@@ -310,7 +326,9 @@ function App() {
 							<tr key={monitor.uuid}>
 
 								<td>
-									<div className='monitor-url'>{monitor.url}</div>
+									<div className='monitor-url'>
+										{monitor.url.length > 70 ? monitor.url.substring(0, 71) + "....." : monitor.url}
+									</div>
 									<div className='monitor-interval'>Every {monitor.interval} seconds</div>
 								</td>
 
@@ -344,7 +362,7 @@ function App() {
 									</button>
 								</td>
 
-								<td>
+								<td className='enabled-button'>
 									<button onClick={() => analysisHandler("HISTORY", monitor.uuid)}>
 										History Analysis
 									</button>
@@ -368,6 +386,16 @@ function App() {
 							<button onClick={() => setAnalysisType(null)}>
 								x
 							</button>
+
+							{analysisType !== "CHANGE" && (
+								<button 
+									onClick={() => analysisHandler("REGENERATE", activeMonitorId)}
+									title='Regenerate history analysis'
+									disabled={activeHistoryJob !== ""}
+								>
+									<RotateCw size={16}/>
+								</button>
+							)}
 						</div>
 
 						<div className='analysis-content'>

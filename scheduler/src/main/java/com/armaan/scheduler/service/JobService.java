@@ -227,6 +227,9 @@ move on to the finally block regardless and release the jobId while its still wo
             case "HISTORY": 
                 String result = handleHistoryAnalysis(payload); 
                 job.setResult(result);
+                WebsiteMonitor monitor = job.getMonitor();
+                monitor.setHistoryAnalysis(result);
+                websiteMonitorRepository.save(monitor);
                 break;
             default:
                 throw new IllegalArgumentException("Unknown AI operation: " + operation);
@@ -319,7 +322,7 @@ move on to the finally block regardless and release the jobId while its still wo
             byte[] hashBytes = digest.digest(body.getBytes(StandardCharsets.UTF_8));
             hash = HexFormat.of().formatHex(hashBytes);
         }
-
+        /* 
         boolean contentChanged = false;
         String previousHash = null;
         if (hash != null) {
@@ -348,7 +351,44 @@ move on to the finally block regardless and release the jobId while its still wo
                 aiJob.setMonitor(websiteMonitor);
                 createJob(aiJob);
             }  
+        }*/
+
+
+
+        boolean contentChanged = false;
+        String previousHash = null;
+        WebsiteSnapshot oldSnapshot = websiteMonitor.getLatestSnapshot();
+        WebsiteSnapshot savedSnapshot = null;
+
+        if (hash != null) {
+            previousHash = websiteMonitor.getLastContentHash();
+            websiteMonitor.setLastContentHash(hash);
+
+            if (previousHash == null || !previousHash.equals(hash)) {
+                WebsiteSnapshot newSnapshot = new WebsiteSnapshot(body, hash, websiteMonitor);
+                savedSnapshot = websiteSnapshotRepository.save(newSnapshot);
+                websiteMonitor.setLatestSnapshot(savedSnapshot);
+
+                if (oldSnapshot != null) {
+                    String oldParsed = aiService.extractText(oldSnapshot.getContent());
+                    String newParsed = aiService.extractText(body);
+                    contentChanged = !oldParsed.equals(newParsed);
+
+                    Map<String, String> payload = new HashMap<>();
+                    payload.put("oldSnapshotId", oldSnapshot.getID().toString());
+                    payload.put("newSnapshotId", savedSnapshot.getID().toString());
+                    payload.put("operation", "CHANGE");
+                    String jsonPayload = objectMapper.writeValueAsString(payload);
+
+                    Job aiJob = new Job();
+                    aiJob.setJobType(JobType.AI);
+                    aiJob.setPayload(jsonPayload);
+                    aiJob.setMonitor(websiteMonitor);
+                    createJob(aiJob);
+                }
+            }
         }
+
         
         MonitorCheck check = new MonitorCheck(websiteMonitor, job);
         check.setAvailable(available);

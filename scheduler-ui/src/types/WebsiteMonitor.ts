@@ -10,4 +10,5 @@ export interface WebsiteMonitor {
     nextCheckAt: string | null
     latestCheck: MonitorCheck | null
     createdAt: string 
+    historyAnalysis: string | null
 }
