@@ -11,14 +11,12 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -31,6 +29,8 @@ import org.springframework.web.client.DefaultResponseErrorHandler;
 import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestTemplate;
 
+import com.armaan.scheduler.Vector.IndexingService;
+import com.armaan.scheduler.Vector.InvestigationService;
 import com.armaan.scheduler.model.Job;
 import com.armaan.scheduler.model.JobStatus;
 import com.armaan.scheduler.model.JobType;
@@ -56,7 +56,9 @@ public class JobService {
     private final MonitorCheckRepository monitorCheckRepository;
     private final WebsiteMonitorRepository websiteMonitorRepository;
     private final WebsiteSnapshotRepository websiteSnapshotRepository;
+    private final IndexingService indexingService;
     private final OllamaAiService aiService;
+    private final InvestigationService investigationService;
 
     private final ObjectMapper objectMapper = new ObjectMapper(); 
     private final Map<JobType, ThrowingConsumer<Job>> registry = new EnumMap<>(JobType.class); 
@@ -73,13 +75,16 @@ public class JobService {
     
     @Autowired
     public JobService (JobRepository jobRepository, MonitorCheckRepository monitorCheckRepository, WebsiteMonitorRepository websiteMonitorRepository,
-                        WebsiteSnapshotRepository websiteSnapshotRepository, OllamaAiService aiService) 
+                        WebsiteSnapshotRepository websiteSnapshotRepository, OllamaAiService aiService, IndexingService indexingService,
+                        InvestigationService investigationService) 
     {
         this.jobRepository = jobRepository;
         this.monitorCheckRepository = monitorCheckRepository;
         this.websiteMonitorRepository = websiteMonitorRepository;
         this.websiteSnapshotRepository = websiteSnapshotRepository;
+        this.indexingService = indexingService;
         this.aiService = aiService;
+        this.investigationService = investigationService;
         registerDefaultHandlers();
     }
 
@@ -120,7 +125,19 @@ move on to the finally block regardless and release the jobId while its still wo
         try {
             markRunning(job);
 
-            int timeLimit = job.getJobType() == JobType.AI ? 60 * 5 : 10;
+            int timeLimit;
+            switch (job.getJobType()) {
+                case JobType.AI:
+                    timeLimit = 60 * 5;
+                    break;
+                case JobType.INDEX:
+                    timeLimit = 60 * 5;
+                    break;
+                default:
+                    timeLimit = 10;
+                    break;
+            }
+            
 
             Future<?> future;
 
@@ -190,6 +207,7 @@ move on to the finally block regardless and release the jobId while its still wo
         registry.put(JobType.HTTP_CALL, this::handleHttpCall);
         registry.put(JobType.WEBSITE_MONITOR, this::handleWebsiteMonitor);
         registry.put(JobType.AI, this::handleAiAnalysis);
+        registry.put(JobType.INDEX, this::handleIndexing);
     }
 
 
@@ -276,6 +294,26 @@ move on to the finally block regardless and release the jobId while its still wo
 
         return aiService.generateResponse(instructionsHistory, input);
     }
+
+    private void handleIndexing (Job job) {
+        UUID snapshotId = UUID.fromString(job.getPayload());
+        WebsiteSnapshot snapshot = websiteSnapshotRepository.findById(snapshotId).orElse(null);
+        String parsed = aiService.extractText(snapshot.getContent());
+
+        Map<String, Object> metadata = new HashMap<>();
+        metadata.put("monitorId", snapshot.getMonitor().getUuid());
+        metadata.put("snapshotId", snapshotId);
+        metadata.put("url", snapshot.getMonitor().getURL());
+        metadata.put("contentHash", snapshot.getContentHash());
+        metadata.put("capturedAt", snapshot.getCreatedAt());
+
+        indexingService.index(parsed, metadata);
+        //indexingService.printAllRecords();
+        try {
+            String response = investigationService.investigate("Whats the humidity?", snapshot.getMonitor().getUuid(), 2);
+            System.out.println(response);
+        } catch (Exception e) {System.out.println("OllamaService errored generating this response. " + e.getMessage());}
+    }
     
 
     private void handleWebsiteMonitor (Job job) throws Exception{
@@ -322,37 +360,6 @@ move on to the finally block regardless and release the jobId while its still wo
             byte[] hashBytes = digest.digest(body.getBytes(StandardCharsets.UTF_8));
             hash = HexFormat.of().formatHex(hashBytes);
         }
-        /* 
-        boolean contentChanged = false;
-        String previousHash = null;
-        if (hash != null) {
-            previousHash = websiteMonitor.getLastContentHash();
-            websiteMonitor.setLastContentHash(hash);
-            contentChanged = previousHash != null && !previousHash.equals(hash);
-        }
-
-        WebsiteSnapshot savedSnapshot = null;
-        if (hash != null && (previousHash == null || contentChanged)) {
-            WebsiteSnapshot oldSnapshot = websiteMonitor.getLatestSnapshot();
-            WebsiteSnapshot newSnapshot = new WebsiteSnapshot(body, hash, websiteMonitor);
-            savedSnapshot = websiteSnapshotRepository.save(newSnapshot);
-            websiteMonitor.setLatestSnapshot(savedSnapshot);
-
-            if (oldSnapshot != null) {
-                Map<String, String> payload = new HashMap<>();
-                payload.put("oldSnapshotId", oldSnapshot.getID().toString());
-                payload.put("newSnapshotId", savedSnapshot.getID().toString());
-                payload.put("operation", "CHANGE");
-                String jsonPayload = objectMapper.writeValueAsString(payload);
-
-                Job aiJob = new Job();
-                aiJob.setJobType(JobType.AI);
-                aiJob.setPayload(jsonPayload);
-                aiJob.setMonitor(websiteMonitor);
-                createJob(aiJob);
-            }  
-        }*/
-
 
 
         boolean contentChanged = false;
@@ -368,6 +375,12 @@ move on to the finally block regardless and release the jobId while its still wo
                 WebsiteSnapshot newSnapshot = new WebsiteSnapshot(body, hash, websiteMonitor);
                 savedSnapshot = websiteSnapshotRepository.save(newSnapshot);
                 websiteMonitor.setLatestSnapshot(savedSnapshot);
+
+                Job indexJob = new Job();
+                indexJob.setJobType(JobType.INDEX);
+                indexJob.setPayload(savedSnapshot.getID().toString());
+                indexJob.setMonitor(websiteMonitor);
+                createJob(indexJob);
 
                 if (oldSnapshot != null) {
                     String oldParsed = aiService.extractText(oldSnapshot.getContent());

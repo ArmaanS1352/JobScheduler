@@ -5,4 +5,5 @@ public enum JobType {
     HTTP_CALL,
     WEBSITE_MONITOR,
     AI,   
+    INDEX,
 }
