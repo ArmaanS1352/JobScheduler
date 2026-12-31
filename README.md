@@ -1,6 +1,6 @@
 # Job Scheduler
 
-A full-stack job scheduling application built with **Java, Spring Boot, React, and TypeScript**. Create, execute, and monitor background jobs through a web dashboard, with support for asynchronous execution, automatic retries, execution timeouts, job status tracking, and automated website monitoring.
+A full-stack job scheduling application built with **Java, Spring Boot, React, and TypeScript**. Create, execute, and monitor background jobs through a web dashboard, with support for asynchronous execution, automatic retries, execution timeouts, job status tracking, automated website monitoring, and locally powered AI analysis.
 
 ## Tech Stack
 
@@ -11,6 +11,7 @@ A full-stack job scheduling application built with **Java, Spring Boot, React, a
 - H2 Database
 - Maven
 - REST API
+- Ollama (Local AI Integration)
 
 **Frontend**
 - React 19
@@ -27,9 +28,12 @@ A full-stack job scheduling application built with **Java, Spring Boot, React, a
 - Automatically execute periodic HTTP checks for enabled website monitors.
 - Track website availability, HTTP status codes, and response times.
 - Detect website content changes using SHA-256 content hashing.
+- Compare extracted website content to identify meaningful changes.
+- Generate AI-powered analysis of individual website changes.
+- Generate AI-powered summaries of historical website changes.
+- Run AI analysis locally through Ollama without requiring an external AI API.
 - Monitor job activity and website monitors through a React dashboard.
 - Automatically refresh dashboard data to display current jobs and monitors.
-
 
 ## Prerequisites
 
@@ -39,6 +43,12 @@ Install the following before running the application:
 - [Node.js and npm](https://nodejs.org/)
 
 Maven does not need to be installed separately because the repository includes the Maven Wrapper.
+
+**Optional: AI Features**
+
+To use the AI-powered website analysis features, install [Ollama](https://ollama.com/).
+
+Ollama allows the application to run language models locally. The scheduling and website monitoring features work independently of Ollama.
 
 ## Getting Started
 
@@ -51,7 +61,7 @@ cd JobScheduler
 
 ### 2. Start the backend
 
-Open a terminal in the repository root and navigate to the backend then start the Spring App:
+Open a terminal in the repository root and navigate to the backend:
 
 ```bash
 cd scheduler
@@ -67,7 +77,6 @@ cd scheduler
 ./mvnw spring-boot:run
 ```
 
-
 ### 3. Start the frontend
 
 Open a second terminal in the repository root and navigate to the frontend:
@@ -78,10 +87,82 @@ npm install
 npm run dev
 ```
 
-Open the Vite provided local development URL, typically:
+Open the Vite-provided local development URL, typically:
 
 `http://localhost:5173`
 
+## Using the AI Features (Ollama)
+
+The application integrates with Ollama to provide locally powered AI analysis of monitored websites. These features allow users to investigate individual website changes and summarize changes across a monitor's history.
+
+### 1. Install Ollama
+
+Download and install Ollama from:
+
+https://ollama.com/download
+
+Ollama must be running locally before submitting AI analysis requests.
+
+### 2. Download a language model
+
+Open a terminal and download a model supported by Ollama:
+
+```bash
+ollama pull qwen2.5:14b
+```
+
+You can substitute another Ollama-compatible model depending on your available hardware and performance requirements.
+
+To see your installed models:
+
+```bash
+ollama list
+```
+
+### 3. Configure the backend
+
+Configure the Ollama connection in the backend's `application.properties` file:
+
+```properties
+ollama.base-url=http://localhost:11434
+ollama.model=qwen2.5:14b
+```
+
+Make sure the configured model name matches a model installed in Ollama.
+
+The default Ollama address is `http://localhost:11434`. If Ollama is running on a different machine or port, update the base URL accordingly.
+
+Restart the Spring Boot backend after changing the configuration.
+
+### 4. Use Change Analysis
+
+1. Create a website monitor and allow it to collect at least two snapshots with different content.
+2. When a meaningful content change is detected, locate the corresponding snapshot in the dashboard.
+3. Open its Change Analysis option.
+4. The backend submits the previous and current website content to Ollama for comparison.
+5. The generated analysis is stored with the snapshot and displayed in the dashboard.
+
+Change Analysis focuses on identifying and explaining meaningful differences between two versions of a website, rather than simply reporting raw HTML changes.
+
+If the extracted website content is unchanged, the application avoids unnecessary AI analysis.
+
+### 5. Use History Analysis
+
+1. Create a website monitor and allow it to accumulate multiple snapshots.
+2. Select the History Analysis option for that monitor.
+3. The backend retrieves the monitor's historical snapshots and submits their content to Ollama.
+4. The generated analysis summarizes notable changes across the website's monitoring history.
+5. The analysis is saved to the monitor so it can be reopened without generating another AI request.
+
+Users can also request a refreshed history analysis when they want to regenerate the summary using newer monitoring data.
+
+### AI Execution
+
+AI analysis is executed asynchronously through the application's job scheduling system.
+
+AI jobs appear in the dashboard alongside other job types, allowing users to track their execution status and results.
+
+Because language models run locally, performance depends on the selected model and available system resources. Larger models generally require more memory and processing power.
 
 ## Testing
 
