@@ -1,6 +1,6 @@
 # Job Scheduler
 
-A full-stack job scheduling application built with **Java, Spring Boot, React, and TypeScript**. Create, execute, and monitor background jobs through a web dashboard, with support for asynchronous execution, automatic retries, execution timeouts, job status tracking, automated website monitoring, and locally powered AI analysis.
+A full-stack job scheduling and website monitoring application with asynchronous execution, automatic retries, and locally powered AI. Includes a custom vector search and RAG pipeline for retrieving and investigating historical website content.
 
 ## Tech Stack
 
@@ -20,20 +20,13 @@ A full-stack job scheduling application built with **Java, Spring Boot, React, a
 
 ## Features
 
-- Create and execute PRINT and HTTP_CALL jobs.
-- Automatically retry failed jobs, with a configurable maximum number of attempts.
-- Track job statuses: PENDING, RUNNING, RETRYING, COMPLETED, FAILED, and CANCELLED.
-- Schedule jobs for execution using a background scheduler.
-- Create website monitors with configurable check intervals.
-- Automatically execute periodic HTTP checks for enabled website monitors.
-- Track website availability, HTTP status codes, and response times.
-- Detect website content changes using SHA-256 content hashing.
-- Compare extracted website content to identify meaningful changes.
-- Generate AI-powered analysis of individual website changes.
-- Generate AI-powered summaries of historical website changes.
-- Run AI analysis locally through Ollama without requiring an external AI API.
-- Monitor job activity and website monitors through a React dashboard.
-- Automatically refresh dashboard data to display current jobs and monitors.
+- Create and execute background jobs with asynchronous processing, automatic retries, execution timeouts, and status tracking.
+- Schedule website monitors that track availability, response times, and content changes while storing historical snapshots.
+- Generate AI-powered analyses of individual website changes and historical website content using locally hosted Ollama models.
+- Automatically index website snapshots into a custom in-memory vector store using text chunking and Ollama embeddings.
+- Perform metadata-filtered cosine similarity search and use retrieved website content in a RAG pipeline to generate context-grounded answers.
+
+
 
 ## Prerequisites
 
@@ -44,11 +37,11 @@ Install the following before running the application:
 
 Maven does not need to be installed separately because the repository includes the Maven Wrapper.
 
-**Optional: AI Features**
+**Required for AI features:**
 
-To use the AI-powered website analysis features, install [Ollama](https://ollama.com/).
+- [Ollama](https://ollama.com/)
 
-Ollama allows the application to run language models locally. The scheduling and website monitoring features work independently of Ollama.
+The scheduling and basic website monitoring features can run independently of Ollama. AI analysis, embedding generation, indexing, and investigation require Ollama to be running.
 
 ## Getting Started
 
@@ -68,14 +61,20 @@ cd scheduler
 ```
 
 **Windows:**
+
 ```powershell
 .\mvnw.cmd spring-boot:run
 ```
 
 **macOS / Linux:**
+
 ```bash
 ./mvnw spring-boot:run
 ```
+
+The backend API runs at:
+
+`http://localhost:8080`
 
 ### 3. Start the frontend
 
@@ -91,29 +90,37 @@ Open the Vite-provided local development URL, typically:
 
 `http://localhost:5173`
 
-## Using the AI Features (Ollama)
+## Setting Up Ollama
 
-The application integrates with Ollama to provide locally powered AI analysis of monitored websites. These features allow users to investigate individual website changes and summarize changes across a monitor's history.
+The application uses Ollama for both language model inference and embedding generation.
 
 ### 1. Install Ollama
 
-Download and install Ollama from:
+Download and install Ollama:
 
 https://ollama.com/download
 
-Ollama must be running locally before submitting AI analysis requests.
+Make sure Ollama is running before using the AI features.
 
-### 2. Download a language model
+### 2. Download the required models
 
-Open a terminal and download a model supported by Ollama:
+Download a language model for AI analysis:
 
 ```bash
 ollama pull qwen2.5:14b
 ```
 
-You can substitute another Ollama-compatible model depending on your available hardware and performance requirements.
+Download the embedding model:
 
-To see your installed models:
+```bash
+ollama pull nomic-embed-text
+```
+
+The language model generates responses, while the embedding model converts website text and user questions into vectors for semantic search.
+
+You can use another compatible language model depending on your available hardware.
+
+Check installed models with:
 
 ```bash
 ollama list
@@ -128,41 +135,19 @@ ollama.base-url=http://localhost:11434
 ollama.model=qwen2.5:14b
 ```
 
-Make sure the configured model name matches a model installed in Ollama.
+Make sure the configured language model matches an installed Ollama model.
 
-The default Ollama address is `http://localhost:11434`. If Ollama is running on a different machine or port, update the base URL accordingly.
+The embedding service must also be configured to use:
+
+```text
+nomic-embed-text
+```
+
+If you change either model, make sure the corresponding model is installed locally.
+
+The default Ollama address is `http://localhost:11434`.
 
 Restart the Spring Boot backend after changing the configuration.
-
-### 4. Use Change Analysis
-
-1. Create a website monitor and allow it to collect at least two snapshots with different content.
-2. When a meaningful content change is detected, locate the corresponding snapshot in the dashboard.
-3. Open its Change Analysis option.
-4. The backend submits the previous and current website content to Ollama for comparison.
-5. The generated analysis is stored with the snapshot and displayed in the dashboard.
-
-Change Analysis focuses on identifying and explaining meaningful differences between two versions of a website, rather than simply reporting raw HTML changes.
-
-If the extracted website content is unchanged, the application avoids unnecessary AI analysis.
-
-### 5. Use History Analysis
-
-1. Create a website monitor and allow it to accumulate multiple snapshots.
-2. Select the History Analysis option for that monitor.
-3. The backend retrieves the monitor's historical snapshots and submits their content to Ollama.
-4. The generated analysis summarizes notable changes across the website's monitoring history.
-5. The analysis is saved to the monitor so it can be reopened without generating another AI request.
-
-Users can also request a refreshed history analysis when they want to regenerate the summary using newer monitoring data.
-
-### AI Execution
-
-AI analysis is executed asynchronously through the application's job scheduling system.
-
-AI jobs appear in the dashboard alongside other job types, allowing users to track their execution status and results.
-
-Because language models run locally, performance depends on the selected model and available system resources. Larger models generally require more memory and processing power.
 
 ## Testing
 
@@ -191,7 +176,7 @@ The application will send an HTTP GET request to the specified URL.
 
 ### WEBSITE_MONITOR
 
-1. Select `WEBSITE_MONITOR` as the job type.
+1. Create a website monitor.
 2. Enter the URL of the website you want to monitor.
 3. Enter a check interval in minutes.
 4. Click **Create Monitor**.
@@ -203,11 +188,71 @@ URL: https://google.com
 Interval: 5
 ```
 
-The monitor will be created and enabled by default. The background scheduler periodically checks for monitors that are due for execution and creates a WEBSITE_MONITOR job for each check.
+The monitor will be created and enabled by default.
+
+The background scheduler periodically checks for monitors that are due for execution and creates a WEBSITE_MONITOR job for each check.
 
 Monitoring results are stored as individual MonitorCheck records. These include availability, HTTP status code, response time, and whether the website's content has changed since the previous successful check.
 
 Each monitoring execution also appears in the All Jobs section of the dashboard.
+
+### Testing Change Analysis
+
+1. Create a website monitor.
+2. Allow it to capture an initial snapshot.
+3. Wait for the website's content to change and for another snapshot to be captured.
+4. Open the corresponding snapshot's Change Analysis option in the dashboard.
+
+The backend extracts readable text from both snapshots and submits them to Ollama for comparison.
+
+The generated analysis identifies meaningful differences rather than simply reporting raw HTML changes.
+
+If the extracted content is unchanged, the application avoids unnecessary AI analysis.
+
+### Testing History Analysis
+
+1. Create a website monitor and allow it to accumulate multiple snapshots.
+2. Select the History Analysis option for that monitor.
+3. The backend retrieves its historical snapshots and submits their content to Ollama.
+4. The generated analysis summarizes notable changes across the monitoring history.
+
+The analysis is saved to the monitor so it can be reopened without generating another AI request. Users can also request a refreshed analysis.
+
+### Testing Vector Indexing and Investigation
+
+The application automatically indexes website snapshots when they are captured for the first time or when a content hash change results in a new snapshot.
+
+The indexing process:
+
+1. Retrieves the newly captured website snapshot.
+2. Extracts readable text from its HTML.
+3. Splits the text into overlapping chunks.
+4. Generates an embedding for each chunk using `nomic-embed-text`.
+5. Stores each chunk's embedding, original text, and metadata in the in-memory vector store.
+
+Each vector record includes metadata identifying its monitor, snapshot, URL, capture timestamp, content hash, and chunk index.
+
+After indexing completes, the application automatically performs a test investigation.
+
+Currently, the investigation question is hardcoded as:
+
+```text
+What's the humidity?
+```
+
+The investigation process:
+
+1. Converts the question into an embedding.
+2. Searches the vector store for the most similar chunks.
+3. Filters results to the relevant website monitor.
+4. Retrieves the top matching chunks.
+5. Combines the retrieved text into a context string.
+6. Sends the question and context to Ollama.
+7. Prints the generated answer in the backend console.
+
+This provides an initial demonstration of retrieval-augmented generation: the model receives relevant information retrieved from previously captured website content rather than being asked to answer using its existing knowledge alone.
+
+**Important:** Investigation currently runs automatically after every INDEX job and is not yet exposed as an independent frontend operation. The vector store is also in-memory, so restarting the backend clears its indexed records. Newly captured snapshots will be indexed again as monitoring continues.
 
 ### Testing Failure Handling and Retries
 
